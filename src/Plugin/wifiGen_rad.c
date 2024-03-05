@@ -934,6 +934,7 @@ static swl_rc_ne s_checkAndStartZwDfs(T_Radio* pRad, bool direct) {
        !swl_channel_isDfs(pRad->targetChanspec.chanspec.channel) ||
        !wld_rad_isUpExt(pRad) ||
        wld_secDmn_isGrpRestarting(pRad->hostapd) ||
+       wld_rad_hasRunningEndpoint(pRad) ||
        (wld_chanmgt_getCurBw(pRad) > pRad->maxChannelBandwidth) ||
        (pRad->bgdfs_config.status != BGDFS_STATUS_IDLE)) {
         return SWL_RC_DONE;
