@@ -800,7 +800,7 @@ static bool s_setVapCommonConfig(T_AccessPoint* pAP, swl_mapChar_t* vapConfigMap
     }
     swl_mapCharFmt_addValInt32(vapConfigMap, "ap_isolate", pAP->clientIsolationEnable);
     swl_mapChar_add(vapConfigMap, "ignore_broadcast_ssid", pAP->SSIDAdvertisementEnabled ? "0" : "2");
-    if(!pAP->enable || !pRad->enable) {
+    if(!wld_ap_hasStackEnabled(pAP)) {
         swl_mapChar_add(vapConfigMap, "start_disabled", "1");
     }
 
