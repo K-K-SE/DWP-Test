@@ -546,3 +546,23 @@ amxd_status_t _wld_affAP_getMloStats_orf(amxd_object_t* const object,
     }
     return amxd_action_object_read(object, param, reason, args, action_retval, priv);
 }
+
+/**
+ * @brief Retrieve the MLD instance from its Data Model object.
+ *
+ * Ensures the object hierarchy is correct and safely returns the
+ * internal MLD structure associated with the given DM object.
+ *
+ * @param mldObj   MLD DM object instance.
+ * @return Pointer to the MLD structure, or NULL if validation fails.
+ */
+wld_mld_t* wld_mld_fromObj(amxd_object_t* mldObj) {
+    ASSERTS_EQUALS(amxd_object_get_type(mldObj), amxd_object_instance, NULL, ME, "Not instance");
+    amxd_object_t* parentObj = amxd_object_get_parent(mldObj);
+    ASSERT_EQUALS(get_wld_object(), amxd_object_get_parent(parentObj), NULL, ME, "wrong location");
+    const char* parentName = amxd_object_get_name(parentObj, AMXD_OBJECT_NAMED);
+    ASSERT_TRUE(swl_str_matches(parentName, "APMLD"), NULL, ME, "invalid parent obj(%s)", parentName);
+    wld_mld_t* pMld = (wld_mld_t*) mldObj->priv;
+    ASSERTS_TRUE(pMld, NULL, ME, "NULL");
+    return pMld;
+}
