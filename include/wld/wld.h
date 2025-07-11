@@ -1770,6 +1770,7 @@ typedef struct {
  */
 struct wld_mldLink {
     amxc_llist_it_t it;
+    amxd_object_t* AffObj;
     T_SSID* pSSID;                /* Pointer to SSID object associated with this link */
     int16_t linkId;               /* Link identifier */
     wld_mld_t* pMld;              /* Back pointer to parent MLD */
