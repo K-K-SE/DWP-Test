@@ -198,7 +198,8 @@ static void s_setDefaults(T_AccessPoint* pAP, T_Radio* pRad, const char* vapName
         }
     }
 
-    pAP->secCfgExt.mrsnoSupported = pAP->pFA->mfn_misc_has_support(pAP->pRadio, pAP, "MRSNO", 0);
+    pAP->secCfgExt.mrsnoSupported |= pAP->pFA->mfn_misc_has_support(pAP->pRadio, pAP, "MRSNO", 0);
+
     pAP->secModesSupported |= pAP->secCfgExt.mrsnoSupported ? M_SWL_SECURITY_APMODE_WPA3_P_CM : 0;
 
     pAP->secModesSupported |= (pAP->pFA->mfn_misc_has_support(pAP->pRadio, pAP, "OWE", 0)) ?
@@ -1059,6 +1060,11 @@ void SyncData_AP2OBJ(amxd_object_t* object, T_AccessPoint* pAP, int set) {
             pAP->secCfgExt.compatibilityRequested = wpa3Cmp;
             wld_ap_sec_doSync(pAP);
         }
+
+        wpa3Cmp = amxd_object_get_bool(secObj, "ForceMRSNOSupport", false);
+        if(wpa3Cmp != pAP->secCfgExt.mrsnoSupported) {
+            pAP->secCfgExt.mrsnoSupported = wpa3Cmp;
+            wld_ap_sec_doSync(pAP);
 
         char* mfp = amxd_object_get_cstring_t(secObj, "MFPConfig", NULL);
         const char* curMfpMode = swl_security_mfpModeToString(pAP->mfpConfig);
