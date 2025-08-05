@@ -351,6 +351,8 @@ SWL_TABLE(sHapdCfgParamsActionMap,
               {"rnr", SECDMN_ACTION_OK_NEED_UPDATE_BEACON},
               {"multi_ap_profile", SECDMN_ACTION_OK_NEED_UPDATE_BEACON},
               {"multi_ap_vlanid", SECDMN_ACTION_OK_NEED_UPDATE_BEACON},
+              {"vendor_elements", SECDMN_ACTION_OK_NEED_UPDATE_BEACON},
+              {"assocresp_elements", SECDMN_ACTION_OK_NEED_UPDATE_BEACON},
               //params set and applied without any action
               ));
 
@@ -729,6 +731,7 @@ wld_secDmn_action_rc_ne wld_ap_hostapd_setNoSecParams(T_AccessPoint* pAP) {
         "rrm_neighbor_report", "rrm_beacon_report", "ieee80211w", "mbo",
         "wmm_enabled", "uapsd_advertisement_enabled", "rnr", "ap_max_inactivity",
         "multi_ap_profile", "multi_ap_vlanid",
+        "vendor_elements", "assocresp_elements",
     };
     s_setChangedMultiParams(pAP, pCurrVapParams, pNewVapParams,
                             params, SWL_ARRAY_SIZE(params), &action);

@@ -180,6 +180,9 @@ bool wifiGen_init() {
     fta.mfn_wvap_deleted_neighbour = wifiGen_vap_deleted_neighbor;
     fta.mfn_wvap_set_discovery_method = wifiGen_vap_setDiscoveryMethod;
     fta.mfn_wvap_setMldUnit = wifiGen_vap_setMldUnit;
+    fta.mfn_wvap_add_vendor_ie = wifiGen_vap_addVendorIe;
+    fta.mfn_wvap_del_vendor_ie = wifiGen_vap_delVendorIe;
+    fta.mfn_wvap_enab_vendor_ie = wifiGen_vap_enabVendorIe;
 
     //endpoint functions
     fta.mfn_wendpoint_create_hook = wifiGen_ep_createHook;

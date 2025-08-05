@@ -793,3 +793,27 @@ swl_rc_ne wifiGen_vap_postDownActions(T_AccessPoint* pAP) {
     }
     return SWL_RC_OK;
 }
+
+swl_rc_ne wifiGen_vap_addVendorIe(T_AccessPoint* pAP, wld_vendorIe_t* vendorIe) {
+    ASSERTS_NOT_NULL(pAP, SWL_RC_INVALID_PARAM, ME, "NULL");
+    _UNUSED_(vendorIe);
+
+    wld_ap_doSync(pAP);
+    return SWL_RC_OK;
+}
+
+swl_rc_ne wifiGen_vap_delVendorIe(T_AccessPoint* pAP, wld_vendorIe_t* vendorIe) {
+    ASSERTS_NOT_NULL(pAP, SWL_RC_INVALID_PARAM, ME, "NULL");
+    _UNUSED_(vendorIe);
+
+    wld_ap_doSync(pAP);
+    return SWL_RC_OK;
+}
+
+swl_rc_ne wifiGen_vap_enabVendorIe(T_AccessPoint* pAP, int enable) {
+    ASSERTS_NOT_NULL(pAP, SWL_RC_INVALID_PARAM, ME, "NULL");
+    _UNUSED_(enable);
+
+    wld_ap_doSync(pAP);
+    return SWL_RC_OK;
+}

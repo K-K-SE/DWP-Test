@@ -1436,7 +1436,7 @@ static bool s_isVendorIEValid(const char* oui, const char* data) {
     swl_oui_t ouiBin;
     ASSERT_TRUE(swl_typeOui_fromChar(&ouiBin, oui), false, ME, "Invalid OUI(%s)", oui);
     size_t dataLen = swl_str_len(data);
-    ASSERT_FALSE(((dataLen <= 2) || (dataLen > WLD_VENDORIE_T_DATA_SIZE) || (dataLen % 2 != 0)), false,
+    ASSERT_FALSE(((dataLen < 2) || (dataLen > WLD_VENDORIE_T_DATA_SIZE) || (dataLen % 2 != 0)), false,
                  ME, "Invalid data len(%zu) (%s)", dataLen, data);
     ASSERT_TRUE(swl_hex_isHexChar(data, dataLen), false, ME, "Invalid hex data (%s)", data);
     return true;
@@ -1504,7 +1504,7 @@ amxd_status_t _wld_ap_validateVendorIE_ovf(amxd_object_t* object,
     swl_oui_t ouiBin;
     if(!swl_str_isEmpty(ouiStr) && !swl_typeOui_fromChar(&ouiBin, (char*) ouiStr)) {
         SAH_TRACEZ_ERROR(ME, "Invalid OUI(%s)", ouiStr);
-    } else if(!swl_str_isEmpty(dataStr) && ((dataLen <= 2) || (dataLen > WLD_VENDORIE_T_DATA_SIZE) || (dataLen % 2 != 0) || (!swl_hex_isHexChar((char*) dataStr, dataLen)))) {
+    } else if(!swl_str_isEmpty(dataStr) && ((dataLen < 2) || (dataLen > WLD_VENDORIE_T_DATA_SIZE) || (dataLen % 2 != 0) || (!swl_hex_isHexChar((char*) dataStr, dataLen)))) {
         SAH_TRACEZ_ERROR(ME, "Invalid Data (len:%zu / (%s))", dataLen, dataStr);
     } else if(!swl_str_isEmpty(frameTypeMaskStr) && !swl_conv_charToMask(frameTypeMaskStr, wld_vendorIe_frameType_str, VENDOR_IE_MAX)) {
         SAH_TRACEZ_ERROR(ME, "Invalid FrameType Mask (%s))", frameTypeMaskStr);
