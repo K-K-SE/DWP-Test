@@ -1360,10 +1360,7 @@ static void s_add_dc_sta(T_AccessPoint* pAP, T_AssociatedDevice* pAD, bool failS
     pAD->Active = 0;
     pAD->Inactive = 0;
 
-    amxc_llist_for_each(it, &pAD->affiliatedStaList) {
-        wld_affiliatedSta_t* afSta = amxc_llist_it_get_data(it, wld_affiliatedSta_t, it);
-        wld_ad_deactivateAfSta(pAD, afSta);
-    }
+    wld_ad_deactivateAllAfSta(pAD);
 
     wld_ad_remove_assocdev_from_bridge(pAP, pAD);
 

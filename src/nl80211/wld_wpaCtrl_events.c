@@ -754,7 +754,7 @@ static void s_stationAuthenticating(wld_wpaCtrlInterface_t* pInterface, char* ev
     NOTIFY(pInterface, fStationStartConnCb, ssid, &bssidBin, &chanSpec);
 }
 
-static void s_stationAuthenticationFailure(wld_wpaCtrlInterface_t* pInterface, char* event _UNUSED, char* params _UNUSED) {
+static void s_stationAuthenticationFailure(wld_wpaCtrlInterface_t* pInterface, char* event, char* params _UNUSED) {
     //endpoint case: msg format: <3>SME: Authentication request to the driver failed
     SAH_TRACEZ_INFO(ME, "%s: %s", pInterface->name, event);
     int error = -EBUSY;
@@ -798,6 +798,18 @@ static void s_stationAuthRejected(wld_wpaCtrlInterface_t* pInterface, char* even
     swl_mac_charToBin(&bssidBin, &bssidStr);
     uint8_t reasonCode = SWL_IEEE80211_DEAUTH_REASON_AUTHENTICATION_FAILED;
     CALL_INTF(pInterface, fStationDisconnectedCb, &bssidBin, reasonCode);
+}
+
+static void s_stationSsidDisabled(wld_wpaCtrlInterface_t* pInterface, char* event, char* params) {
+    //endpoint case: msg format: <3>CTRL-EVENT-SSID-TEMP-DISABLED id=1 ssid="test" auth_failures=3 duration=30 reason=CONN_FAILED
+    char reason[24] = {0};
+    if(wld_wpaCtrl_getValueStr(params, "reason", reason, sizeof(reason)) > 0) {
+        SAH_TRACEZ_INFO(ME, "%s: %s %s", pInterface->name, event, reason);
+        if(swl_str_matches(reason, "CONN_FAILED")) {
+            int error = -EBUSY;
+            NOTIFY(pInterface, fStationStartConnFailedCb, error);
+        }
+    }
 }
 
 static void s_beaconResponseEvt(wld_wpaCtrlInterface_t* pInterface, char* event _UNUSED, char* params) {
@@ -878,6 +890,7 @@ SWL_TABLE(sWpaCtrlEvents,
               {"CTRL-EVENT-SCAN-STARTED", &s_stationScanStarted},
               {"CTRL-EVENT-NETWORK-NOT-FOUND", &s_stationScanNetworkNotFound},
               {"CTRL-EVENT-AUTH-REJECT", &s_stationAuthRejected},
+              {"CTRL-EVENT-SSID-TEMP-DISABLED", &s_stationSsidDisabled},
               {"BEACON-RESP-RX", &s_beaconResponseEvt},
               {"RX-PROBE-REQUEST", &s_probeReqEvt},
               ));
