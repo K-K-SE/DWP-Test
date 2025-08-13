@@ -478,6 +478,8 @@ swl_rc_ne wld_util_getExecutablePath(const char* cmd, char* buf, size_t bufSize)
  */
 swl_rc_ne wld_util_copyScanInfoFromIEs(wld_scanResultSSID_t* pResult, swl_wirelessDevice_infoElements_t* pWirelessDevIE);
 
+swl_rc_ne wld_util_copyStaCapsInfoFromIEs(wld_assocDev_capabilities_t* cap, swl_wirelessDevice_infoElements_t* pWirelessDevIE);
+
 #ifdef __cplusplus
 }/* extern "C" */
 #endif
