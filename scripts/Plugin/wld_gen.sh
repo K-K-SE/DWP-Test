@@ -49,11 +49,11 @@ init_wld()
     touch /var/lib/${name}/${name}_config.odl
 
     if [ -f "/usr/lib/amx/${name}/preInit.sh" ]; then
-        /usr/lib/amx/${name}/preInit.sh
+        source /usr/lib/amx/${name}/preInit.sh
     fi
 
     for FILE in $(ls -1 /usr/lib/amx/${name}/modules/*/modPreInit.sh 2> /dev/null); do
-       $FILE
+       source $FILE
     done
 
     prevent_netifd_to_configure_wireless
