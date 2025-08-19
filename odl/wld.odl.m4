@@ -84,9 +84,10 @@
     %global odl = {
         dm-load = false,
         load-dm-events = true,
-        dm-save = false,
 m4_ifelse(DISABLE_PERSIST,y,``
+        dm-save = false,
         dm-save-on-changed = false,'',``
+        dm-save = true,
         dm-save-on-changed = true,''
 )
         dm-save-delay = 1000,
