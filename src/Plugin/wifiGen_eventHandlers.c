@@ -107,7 +107,8 @@ static const char* s_fwdIfaceStdWpaCtrlEventsList[] = {
     "CTRL-EVENT-EAP-TIMEOUT-FAILURE2",
     "BEACON-REQ-TX-STATUS",
     "BEACON-RESP-RX",
-    "ACL-DENY"
+    "ACL-DENY",
+    "DPP-CHIRP-RX"
 };
 
 /* Table of standard wpactrl radio events to be forwarded to other applications */
