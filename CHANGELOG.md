@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.24.8 - 2025-08-20(10:03:57 +0000)
+
+### Other
+
+- : Persistence Parameter lost after changes made before Stopping/Rebooting PWHM module
+
 ## Release sah-next_v7.24.7 - 2025-08-14(13:39:46 +0000)
 
 ### Other
