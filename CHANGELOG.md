@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.24.9 - 2025-08-20(17:01:00 +0000)
+
+### Other
+
+- - Handle SSID-TEMP-DISABLED event
+
 ## Release sah-next_v7.24.8 - 2025-08-20(10:03:57 +0000)
 
 ### Other
