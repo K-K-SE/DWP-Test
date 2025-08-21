@@ -1045,8 +1045,15 @@ static void s_setMacAddress_pwf(void* priv _UNUSED, amxd_object_t* object, amxd_
     ASSERT_NOT_NULL(pSSID, , ME, "INVALID");
     const char* pMacStr = amxc_var_constcast(cstring_t, newValue);
     swl_macBin_t mac = SWL_MAC_BIN_NEW();
-    if((SWL_MAC_CHAR_TO_BIN(&mac, pMacStr)) &&
-       (!SWL_MAC_BIN_MATCHES(pSSID->MACAddress, &mac))) {
+    if(!SWL_MAC_CHAR_TO_BIN(&mac, pMacStr)) {
+        SAH_TRACEZ_ERROR(ME, "MAC conversion failed %s", pMacStr);
+        return;
+    }
+    if(swl_mac_binIsNull(&mac)) {
+        SAH_TRACEZ_ERROR(ME, "[%s] SSID Mac Address is NULL: %s, skipping update", pSSID->Name, pMacStr);
+        return;
+    }
+    if(!SWL_MAC_BIN_MATCHES(pSSID->MACAddress, &mac)) {
         memcpy(pSSID->MACAddress, mac.bMac, ETHER_ADDR_LEN);
         T_EndPoint* pEP = (T_EndPoint*) pSSID->ENDP_HOOK;
         T_AccessPoint* pAP = (T_AccessPoint*) pSSID->AP_HOOK;
