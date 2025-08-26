@@ -77,6 +77,7 @@ endif
 	ln -sfr $(DEST)$(LIBDIR)/libwld.so.$(VERSION) $(DEST)$(LIBDIR)/libwld.so
 	ln -sfr $(DEST)$(LIBDIR)/amx/wld/wld.so.$(VERSION) $(DEST)$(LIBDIR)/amx/wld/wld.so.$(VMAJOR)
 	ln -sfr $(DEST)$(LIBDIR)/amx/wld/wld.so.$(VERSION) $(DEST)$(LIBDIR)/amx/wld/wld.so
+	sed -i "s/START=START_ORDER/START=$(CONFIG_SAH_WLD_INIT_ORDER)/" $(DEST)$(INITDIR)/prplmesh_whm
 
 package: all
 	$(INSTALL) -d -m 0755 $(PKGDIR)/$(INCLUDEDIR)/wld
