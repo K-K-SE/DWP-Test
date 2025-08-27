@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.25.0 - 2025-08-27(11:50:51 +0000)
+
+### Other
+
+- : Add generation of vendor_elements and assocresp_elements to hostapd config
+
 ## Release sah-next_v7.24.10 - 2025-08-22(13:39:19 +0000)
 
 ### Other
