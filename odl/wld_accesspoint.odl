@@ -774,11 +774,11 @@ define rrm_t{
 			 *     * false	: set to WPA3-Personal-Transition
 			 */
 			%persistent bool WPA3Compatibility{
-				default false;
+				default true;
 			}
 
 			%persistent bool ForceMRSNOSupport{
-				default false;
+				default true;
 			}
 
 			/** Management Frame Protection configuration applicable when ModeEnabled is set
