@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.26.0 - 2025-08-28(14:53:00 +0000)
+
+### Other
+
+- [OFR/OPL] Wrong MAC Address assignment for 5 GHz
+
 ## Release sah-next_v7.25.2 - 2025-08-28(14:18:54 +0000)
 
 ### Other
