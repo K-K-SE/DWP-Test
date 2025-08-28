@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.25.1 - 2025-08-28(13:26:45 +0000)
+
+### Other
+
+- Wireless clients are unable to connect to the 2.4GHz and 5GHz bands in HGW
+
 ## Release sah-next_v7.25.0 - 2025-08-27(11:50:51 +0000)
 
 ### Other
