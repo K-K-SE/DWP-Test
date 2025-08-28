@@ -61,8 +61,31 @@
 ****************************************************************************/
 
 %define {
-    select WiFi {
-    %persistent object APMLD[]{
-    }
-    }
+	select WiFi {
+	%persistent object APMLD[]{
+		%read-only object TIDLinkMap[]{
+			on action add-inst call wld_apMld_tidLinkMap_addInst_oaf;
+
+			%persistent uint32 TID {
+				on action validate call check_range { min = 0, max = 7 };
+				default 0;
+			}
+
+			%persistent string Direction {
+				on action validate call check_enum ["Uplink", "Downlink", "Bidirectional"];
+				default "Uplink";
+			}
+
+			%persistent csv_string LinkID {
+				on action validate call csv_values_matches_regexp "^([0-9]|1[0-5])$";
+				default "0";
+			}
+
+			%persistent bool Enable {
+				default false;
+			}
+		}
+		void addTIDLinkMapEntry(%in %mandatory uint32 tid, %in %mandatory string direction, %in %mandatory csv_string linkId, %in bool enable);
+	}
+	}
 }

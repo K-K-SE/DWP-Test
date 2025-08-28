@@ -1741,6 +1741,7 @@ typedef struct {
     amxc_llist_t links;
     wld_mldGroup_t* pGroup;
     wld_mldLink_t* pPrimLink;
+    amxc_llist_t tidLinkMapList;
 } wld_mld_t;
 
 struct wld_mldLink {
@@ -1750,6 +1751,16 @@ struct wld_mldLink {
     wld_mld_t* pMld;
     bool configured;
 };
+
+typedef struct {
+    amxc_llist_it_t it;
+    uint32_t tid;
+    char* direction;
+    uint32_t* linkIDs;
+    size_t linkIDCount;
+    bool enable;
+    amxd_object_t* obj;
+} wld_tidLinkMap_t;
 
 typedef struct {
     int enable;                         /* Enable/Disable HotSpot2.0 */
