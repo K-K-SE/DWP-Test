@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.25.2 - 2025-08-28(14:18:54 +0000)
+
+### Other
+
+- ath13: APMLD SLO link status remains down
+
 ## Release sah-next_v7.25.1 - 2025-08-28(13:26:45 +0000)
 
 ### Other
