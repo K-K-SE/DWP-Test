@@ -15,6 +15,7 @@ USE_PROCD=1
 name="wld"
 PROG="/usr/bin/wld"
 datamodel_root="WiFi"
+pwhm_term_timeout=15
 PROG_OPTIONS=""
 
 prevent_netifd_to_configure_wireless()
