@@ -373,3 +373,94 @@ amxd_status_t _wld_apMld_tidLinkMap_addInst_oaf(amxd_object_t* object,
 
     return status;
 }
+
+amxd_status_t _delTIDLinkMapEntry(amxd_object_t* object,
+                                  amxd_function_t* func _UNUSED,
+                                  amxc_var_t* args,
+                                  amxc_var_t* retval _UNUSED) {
+    amxd_status_t status = amxd_status_unknown_error;
+
+    uint32_t tid = GET_UINT32(args, "tid");
+    const char* direction = GET_CHAR(args, "direction");
+
+    wld_mld_t* pMld = object->priv;
+    ASSERT_NOT_NULL(pMld, status, ME, "No APMLD Context found");
+
+    status = wld_apMld_delTIDLinkMapEntry(pMld, tid, direction);
+
+    SAH_TRACEZ_OUT(ME);
+    return status;
+}
+
+wld_tidLinkMap_t* wld_tidLinkMap_findInstanceByTIDAndDirection(amxd_object_t* tidLinkMapTemplate, uint32_t tid, const char* direction) {
+    amxd_object_for_each(instance, it, tidLinkMapTemplate) {
+        amxd_object_t* TIDLinkMapObj = amxc_container_of(it, amxd_object_t, it);
+        ASSERT_NOT_NULL(TIDLinkMapObj, NULL, ME, "NULL");
+
+        uint32_t existing_tid = amxd_object_get_uint32_t(TIDLinkMapObj, "TID", NULL);
+        const char* existing_direction = amxd_object_get_cstring_t(TIDLinkMapObj, "Direction", NULL);
+
+        if((existing_tid == tid) && (strcmp(existing_direction, direction) == 0)) {
+            return (wld_tidLinkMap_t*) TIDLinkMapObj->priv;
+        }
+    }
+    return NULL;
+}
+
+amxd_status_t wld_apMld_delTIDLinkMapEntry(wld_mld_t* pMld, uint32_t tid, const char* direction) {
+    amxd_status_t status = amxd_status_ok;
+
+    ASSERT_NOT_NULL(pMld, amxd_status_unknown_error, ME, "No APMLD Context");
+    ASSERT_NOT_NULL(pMld->object, amxd_status_unknown_error, ME, "NULL");
+
+    amxd_object_t* tidLinkMapTemplate = amxd_object_findf(pMld->object, "TIDLinkMap");
+    ASSERT_NOT_NULL(tidLinkMapTemplate, amxd_status_unknown_error, ME, "TIDLinkMap object not found");
+
+    wld_tidLinkMap_t* entry = wld_tidLinkMap_findInstanceByTIDAndDirection(tidLinkMapTemplate, tid, direction);
+
+    if(entry == NULL) {
+        SAH_TRACEZ_WARNING(ME, "Entry with TID %u and Direction %s not found. Nothing to delete.", tid, direction);
+        return amxd_status_ok;
+    }
+
+    SAH_TRACEZ_WARNING(ME, "Delete Entry with TID %u and Direction %s", tid, direction);
+
+    status = swl_object_delInstWithTransOnLocalDm(entry->obj);
+
+    return status;
+}
+
+amxd_status_t _wld_apMld_tidLinkMap_delInst_odf(amxd_object_t* object,
+                                                amxd_param_t* param,
+                                                amxd_action_t reason,
+                                                const amxc_var_t* const args,
+                                                amxc_var_t* const retval,
+                                                void* priv) {
+    SAH_TRACEZ_IN(ME);
+    amxd_status_t status = amxd_action_object_destroy(object, param, reason, args, retval, priv);
+    ASSERT_EQUALS(status, amxd_status_ok, status, ME, "TIDLinkMap instance destruction failed: %d", status);
+    ASSERT_EQUALS(amxd_object_get_type(object), amxd_object_instance, status, ME, "Object is not an instance");
+
+    wld_tidLinkMap_t* entry = (wld_tidLinkMap_t*) object->priv;
+    object->priv = NULL;
+    ASSERT_NOT_NULL(entry, status, ME, "No internal TIDLinkMap context found for the instance");
+
+    amxd_object_t* parentObj = amxd_object_get_parent(object);
+    wld_mld_t* pMld_internal = (wld_mld_t*) parentObj->priv;
+    ASSERT_NOT_NULL(pMld_internal, status, ME, "No internal MLD context found");
+
+    SAH_TRACEZ_WARNING(ME, "Deleting TIDLinkMap entry for TID %u and Direction %s", entry->tid, entry->direction);
+
+    amxc_llist_it_take(&(entry->it));
+
+    if(entry->direction) {
+        free(entry->direction);
+    }
+    if(entry->linkIDs) {
+        free(entry->linkIDs);
+    }
+    free(entry);
+
+    SAH_TRACEZ_OUT(ME);
+    return status;
+}

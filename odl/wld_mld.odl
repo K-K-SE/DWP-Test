@@ -65,6 +65,7 @@
 	%persistent object APMLD[]{
 		%read-only object TIDLinkMap[]{
 			on action add-inst call wld_apMld_tidLinkMap_addInst_oaf;
+			on action destroy call wld_apMld_tidLinkMap_delInst_odf;
 
 			%persistent uint32 TID {
 				on action validate call check_range { min = 0, max = 7 };
