@@ -1600,6 +1600,7 @@ struct WLD_RADIO {
     bool ofdmaEnable;                               /* Whether OFDMA is enabled */
     wld_he_cap_m heCapsSupported;                   /* Which 11ax he caps are supported */
     wld_he_cap_m heCapsEnabled;                     /* Which 11ax he caps are enabled */
+    swl_function_deferredInfo_t powerModeFunInfo;   /* Stores deferred call context for power mode change */
     wld_rad_powerMode_m powerCapability;            /* Which Power Capabilities are available */
     wld_rad_powerMode_e currentPowerMode;           /* Which is the current Power Mode */
     wld_rad_powerMode_e confPowerMode;              /* Placeholder for configured Power Mode */

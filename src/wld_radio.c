@@ -361,10 +361,26 @@ swl_rc_ne wld_rad_updatePowerStatusDm(T_Radio* pR, wld_rad_powerMode_e mode) {
     return SWL_RC_OK;
 }
 
+void wld_rad_updateCurrentPowerMode(T_Radio* pR, wld_rad_powerMode_e curPowerMode) {
+    ASSERT_NOT_NULL(pR, , ME, "NULL");
+    SAH_TRACEZ_INFO(ME, "%s : Power mode change (%d->%d) done notification received", pR->Name, pR->currentPowerMode, curPowerMode);
+    pR->currentPowerMode = curPowerMode;
+    swl_rc_ne rc = wld_rad_updatePowerStatusDm(pR, pR->currentPowerMode);
+    if(rc != SWL_RC_OK) {
+        SAH_TRACEZ_WARNING(ME, "%s : PowerStatus DM update failed", pR->Name);
+    }
+    if(swl_function_deferIsActive(&pR->powerModeFunInfo)) {
+        bool success = (curPowerMode == pR->confPowerMode);
+        amxd_status_t final_amxd_status = success ? amxd_status_ok : amxd_status_unknown_error;
+        SAH_TRACEZ_INFO(ME, "%s: Finalizing deferred power mode change", pR->Name);
+        swl_function_deferDone(&pR->powerModeFunInfo, final_amxd_status, NULL, NULL);
+    }
+}
+
 amxd_status_t _ChangePowerMode(amxd_object_t* obj,
-                               amxd_function_t* func _UNUSED,
+                               amxd_function_t* func,
                                amxc_var_t* args,
-                               amxc_var_t* ret _UNUSED) {
+                               amxc_var_t* ret) {
 
     T_Radio* pR = wld_rad_fromObj(obj);
     ASSERTS_NOT_NULL(pR, amxd_status_unknown_error, ME, "no radio mapped");
@@ -396,14 +412,17 @@ amxd_status_t _ChangePowerMode(amxd_object_t* obj,
         return amxd_status_unknown_error;
     }
 
-    if(rc != SWL_RC_CONTINUE) {
-        pR->currentPowerMode = targetPowerMode;
+    if(rc == SWL_RC_CONTINUE) {
+        amxd_status_t defer_status = swl_function_defer(&pR->powerModeFunInfo, func, ret);
+        if(defer_status != amxd_status_deferred) {
+            SAH_TRACEZ_ERROR(ME, "%s: Failed to defer the power mode change call", pR->Name);
+        }
+        SAH_TRACEZ_INFO(ME, "%s: Power mode change successfully initiated and deferred", pR->Name);
+        return defer_status;
     }
 
-    rc = wld_rad_updatePowerStatusDm(pR, pR->currentPowerMode);
-    if(rc != SWL_RC_OK) {
-        SAH_TRACEZ_WARNING(ME, "PowerStatus DM update failed");
-    }
+    // This is the synchronous success case
+    wld_rad_updateCurrentPowerMode(pR, targetPowerMode);
     return amxd_status_ok;
 }
 
@@ -4987,4 +5006,3 @@ void _wld_rad_11ax_setConf_ocf(const char* const sig_name,
                                void* const priv) {
     swla_dm_procObjEvtOfLocalDm(&sRadio11axDmHdlrs, sig_name, data, priv);
 }
-
