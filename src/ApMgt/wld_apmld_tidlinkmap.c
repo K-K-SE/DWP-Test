@@ -1,0 +1,313 @@
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <debug/sahtrace.h>
+#include <assert.h>
+
+#include "wld.h"
+#include "wld_apMld.h"
+#include "wld_util.h"
+#include "wld_accesspoint.h"
+#include "wld_ssid.h"
+#include "wld_radio.h"
+#include "wld_assocdev.h"
+#include "Utils/wld_autoCommitMgr.h"
+#include "swl/swl_assert.h"
+#include "swl/swl_string.h"
+
+#define ME "apTtlm"
+
+typedef enum {
+    TTLM_NEGOTIATION_NOT_SUPPORTED = 0,
+    TTLM_NEGOTIATION_SAME_LINK_SET_DL_UL,
+    TTLM_NEGOTIATION_RESERVED,
+    TTLM_NEGOTIATION_PER_TID_MAPPING_SUPPORTED,
+} wld_TIDtoLinkMapping_e;
+
+static amxd_status_t s_validateTID(uint32_t tid) {
+    if(tid > 7) {
+        SAH_TRACEZ_ERROR(ME, "TID value must be between 0 and 7. Got %u", tid);
+        return amxd_status_invalid_value;
+    }
+    return amxd_status_ok;
+}
+
+static amxd_status_t s_validateDirection(const char* direction) {
+    if((strcmp(direction, "Uplink") != 0) &&
+       (strcmp(direction, "Downlink") != 0) &&
+       (strcmp(direction, "Bidirectional") != 0)) {
+        SAH_TRACEZ_ERROR(ME, "Invalid direction: %s", direction);
+        return amxd_status_invalid_value;
+    }
+    return amxd_status_ok;
+}
+
+static amxd_status_t s_parseLinkIDs(const char* linkIdCsv, uint32_t** linkIDs, size_t* count) {
+    amxd_status_t status = amxd_status_ok;
+    amxc_var_t linkIdVar;
+    amxc_var_t* parsedLink = NULL;
+
+    amxc_var_init(&linkIdVar);
+
+    if((linkIdCsv == NULL) || (strlen(linkIdCsv) == 0)) {
+        *linkIDs = NULL;
+        *count = 0;
+        goto exit;
+    }
+
+    amxc_var_set(csv_string_t, &linkIdVar, linkIdCsv);
+    amxc_var_cast(&linkIdVar, AMXC_VAR_ID_LIST);
+
+    *count = 0;
+    amxc_var_for_each(parsedLink, &linkIdVar) {
+        (*count)++;
+    }
+
+    if(*count > 0) {
+        *linkIDs = (uint32_t*) calloc(*count, sizeof(uint32_t));
+        if(*linkIDs == NULL) {
+            status = amxd_status_unknown_error;
+            goto exit;
+        }
+
+        int i = 0;
+        amxc_var_for_each(parsedLink, &linkIdVar) {
+            int32_t val = amxc_var_dyncast(int32_t, parsedLink);
+
+            if((val < 0) || (val > 15)) {
+                SAH_TRACEZ_ERROR(ME, "Invalid LinkID value: %s", amxc_var_constcast(cstring_t, parsedLink));
+                status = amxd_status_invalid_value;
+                goto exit;
+            }
+            (*linkIDs)[i++] = (uint32_t) val;
+        }
+    } else {
+        *linkIDs = NULL;
+    }
+
+exit:
+    if((status != amxd_status_ok) && (*linkIDs != NULL)) {
+        free(*linkIDs);
+        *linkIDs = NULL;
+        *count = 0;
+    }
+    amxc_var_clean(&linkIdVar);
+    return status;
+}
+
+static amxd_status_t s_validateLinkIDsExist(wld_mld_t* pMld, const uint32_t* linkIDs, size_t count) {
+    amxd_status_t status = amxd_status_ok;
+
+    for(size_t i = 0; i < count; i++) {
+        uint32_t linkId = linkIDs[i];
+        bool link_found = false;
+
+        amxc_llist_for_each(it, &pMld->links) {
+            wld_mldLink_t* link = amxc_llist_it_get_data(it, wld_mldLink_t, it);
+            if(link->linkId == (int16_t) linkId) {
+                link_found = true;
+                break;
+            }
+        }
+
+        if(!link_found) {
+            SAH_TRACEZ_ERROR(ME, "LinkID %u does not exist in the APMLD's link set", linkId);
+            status = amxd_status_invalid_value;
+            break;
+        }
+    }
+
+    return status;
+}
+
+static bool s_isDuplicateEntry(amxd_object_t* tidLinkMapTemplate,
+                               uint32_t tid,
+                               const char* direction) {
+    amxd_object_for_each(instance, it, tidLinkMapTemplate) {
+        amxd_object_t* TIDLinkMapObj = amxc_container_of(it, amxd_object_t, it);
+        ASSERT_NOT_NULL(TIDLinkMapObj, NULL, ME, "NULL");
+        uint32_t existing_tid = amxd_object_get_uint32_t(TIDLinkMapObj, "TID", NULL);
+        const char* existing_direction = amxd_object_get_cstring_t(TIDLinkMapObj, "Direction", NULL);
+
+        if((existing_tid == tid) && (strcmp(existing_direction, direction) == 0)) {
+            SAH_TRACEZ_WARNING(ME, "Duplicate entry found for TID %u with direction %s", tid, direction);
+            return true;
+        }
+    }
+    return false;
+}
+
+static amxd_status_t s_createTIDLinkMapEntry(amxd_object_t* parentObj,
+                                             uint32_t tid,
+                                             const char* direction,
+                                             const char* linkIdCsv,
+                                             bool enable) {
+    amxd_trans_t trans;
+    amxd_status_t status = amxd_status_ok;
+    amxd_trans_init(&trans);
+    ASSERT_TRANSACTION_INIT(parentObj, &trans, amxd_status_unknown_error, ME,
+                            "trans init failure");
+
+    amxd_trans_add_inst(&trans, 0, NULL);
+
+    amxd_trans_set_uint32_t(&trans, "TID", tid);
+    amxd_trans_set_cstring_t(&trans, "Direction", direction);
+    amxd_trans_set_cstring_t(&trans, "LinkID", linkIdCsv);
+    amxd_trans_set_bool(&trans, "Enable", enable);
+
+    status = swl_object_finalizeTransactionOnLocalDm(&trans);
+
+    return status;
+}
+
+amxd_status_t _addTIDLinkMapEntry(amxd_object_t* object,
+                                  amxd_function_t* func _UNUSED,
+                                  amxc_var_t* args,
+                                  amxc_var_t* ret _UNUSED) {
+    SAH_TRACEZ_IN(ME);
+    amxd_status_t status = amxd_status_ok;
+    uint32_t* linkIds = NULL;
+    size_t linkIdsCount = 0;
+
+    uint32_t tid = GET_UINT32(args, "tid");
+    const char* direction = GET_CHAR(args, "direction");
+    const char* linkIdCsv = GET_CHAR(args, "linkId");
+    bool enable = GET_BOOL(args, "enable");
+
+    status = s_validateTID(tid);
+    if(status != amxd_status_ok) {
+        goto exit;
+    }
+
+    status = s_validateDirection(direction);
+    if(status != amxd_status_ok) {
+        goto exit;
+    }
+
+    status = s_parseLinkIDs(linkIdCsv, &linkIds, &linkIdsCount);
+    if(status != amxd_status_ok) {
+        goto exit;
+    }
+
+    wld_mld_t* pMld = object->priv;
+    ASSERT_NOT_NULL(pMld, amxd_status_unknown_error, ME, "No apMld ctx");
+    status = s_validateLinkIDsExist(pMld, linkIds, linkIdsCount);
+    if(status != amxd_status_ok) {
+        goto exit;
+    }
+
+    wld_TIDtoLinkMapping_e tidLinkMapCapability = TTLM_NEGOTIATION_PER_TID_MAPPING_SUPPORTED;
+    amxd_object_t* tidLinkMapTemplate = amxd_object_findf(object, "TIDLinkMap");
+
+    switch(tidLinkMapCapability) {
+    case TTLM_NEGOTIATION_NOT_SUPPORTED:
+        SAH_TRACEZ_WARNING(ME, "TTLM Negotitaion is not supported");
+        status = amxd_status_invalid_action;
+        break;
+    case TTLM_NEGOTIATION_SAME_LINK_SET_DL_UL:
+        if(strcmp(direction, "Bidirectional") != 0) {
+            SAH_TRACEZ_ERROR(ME, "Direction must be Bidirectional for this capability");
+            status = amxd_status_invalid_value;
+            break;
+        }
+        if(s_isDuplicateEntry(tidLinkMapTemplate, tid, direction)) {
+            status = amxd_status_invalid_value;
+            break;
+        }
+        if(amxd_object_get_instance_count(tidLinkMapTemplate) > 0) {
+            amxd_object_t* first_instance = NULL;
+            amxc_llist_t* children_list = &tidLinkMapTemplate->instances;
+
+            amxc_llist_it_t* first_it = amxc_llist_get_first(children_list);
+            if(first_it) {
+                first_instance = amxc_container_of(first_it, amxd_object_t, it);
+            }
+
+            if(!first_instance) {
+                status = amxd_status_unknown_error;
+                break;
+            }
+            const char* firstLinkIdCsv = amxd_object_get_cstring_t(first_instance, "LinkID", NULL);
+            if(strcmp(linkIdCsv, firstLinkIdCsv) != 0) {
+                SAH_TRACEZ_ERROR(ME, "LinkIDs [%s] do not match the first entry's [%s]", linkIdCsv, firstLinkIdCsv);
+                free((void*) firstLinkIdCsv);
+                status = amxd_status_invalid_value;
+                break;
+            }
+            free((void*) firstLinkIdCsv);
+        }
+        break;
+    case TTLM_NEGOTIATION_PER_TID_MAPPING_SUPPORTED:
+        if(s_isDuplicateEntry(tidLinkMapTemplate, tid, direction)) {
+            status = amxd_status_invalid_value;
+            break;
+        }
+        break;
+    default:
+        status = amxd_status_invalid_action;
+        break;
+    }
+
+    if(status != amxd_status_ok) {
+        goto exit;
+    }
+
+    status = s_createTIDLinkMapEntry(tidLinkMapTemplate, tid, direction, linkIdCsv, enable);
+
+exit:
+    if(linkIds != NULL) {
+        free(linkIds);
+    }
+
+    SAH_TRACEZ_OUT(ME);
+    return status;
+}
+
+amxd_status_t _wld_apMld_tidLinkMap_addInst_oaf(amxd_object_t* object,
+                                               amxd_param_t* param,
+                                               amxd_action_t reason,
+                                               const amxc_var_t* const args,
+                                               amxc_var_t* const retval,
+                                               void* priv) {
+    amxd_status_t status = amxd_action_object_add_inst(object, param, reason, args, retval, priv);
+    ASSERT_EQUALS(status, amxd_status_ok, status, ME, "TIDLinkMap instance creation failed with error: %d", status);
+
+    uint32_t instIndex = GET_UINT32(retval, "index");
+    amxd_object_t* instance = amxd_object_get_instance(object, NULL, instIndex);
+    ASSERT_NOT_NULL(instance, amxd_status_unknown_error, ME, "No instance found at index %u", instIndex);
+
+    amxd_object_t* parentObj = amxd_object_get_parent(object);
+    wld_mld_t* pMld_internal = (wld_mld_t*)parentObj->priv;
+    ASSERT_NOT_NULL(pMld_internal, amxd_status_unknown_error, ME, "No internal MLD context");
+
+    amxc_var_t* params = amxc_var_get_key(args, "parameters", AMXC_VAR_FLAG_DEFAULT);
+    uint32_t tid = GET_UINT32(params, "TID");
+    const char* direction = GET_CHAR(params, "Direction");
+    const char* linkIdCsv = GET_CHAR(params, "LinkID");
+    bool enable = GET_BOOL(params, "Enable");
+
+    SAH_TRACEZ_INFO(ME, "Add new TIDLinkMap instance, TID %u, Direction %s, LinkID %s",
+                   tid, direction, linkIdCsv);
+
+    wld_tidLinkMap_t* pEntry = (wld_tidLinkMap_t*) calloc(1, sizeof(wld_tidLinkMap_t));
+    ASSERT_NOT_NULL(pEntry, amxd_status_unknown_error, ME, "Memory allocation failed");
+
+    pEntry->tid = tid;
+    pEntry->direction = strdup(direction);
+    pEntry->enable = enable;
+
+    if(s_parseLinkIDs(linkIdCsv, &pEntry->linkIDs, &pEntry->linkIDCount) != amxd_status_ok) {
+        free(pEntry->direction);
+        free(pEntry);
+        return amxd_status_invalid_value;
+    }
+
+    instance->priv = pEntry;
+    pEntry->obj = instance;
+
+    amxc_llist_it_init(&pEntry->it);
+    amxc_llist_append(&pMld_internal->tidLinkMapList, &pEntry->it);
+
+    return status;
+}
