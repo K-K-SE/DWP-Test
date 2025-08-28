@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.26.1 - 2025-08-28(15:39:55 +0000)
+
+### Other
+
+- [import PPW-645] Incorrect AKM Suite Advertised in Beacon After OperatingStandard Change
+
 ## Release sah-next_v7.26.0 - 2025-08-28(14:53:00 +0000)
 
 ### Other
