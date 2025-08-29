@@ -1,6 +1,6 @@
-#!/bin/sh
+#!/bin/sh /etc/rc.common
 
-. /usr/lib/amx/scripts/amx_init_functions.sh
+. /usr/lib/amx/scripts/amx_procd_init_functions.sh
 
 if [ -e "/lib/functions/system.sh" ]; then
 . /lib/functions/system.sh
@@ -8,9 +8,15 @@ fi
 
 [ -f /etc/environment ] && source /etc/environment
 ulimit -c ${ULIMIT_CONFIGURATION:-0}
+
+START=START_ORDER
+USE_PROCD=1
+
 name="wld"
+PROG="/usr/bin/wld"
 datamodel_root="WiFi"
 pwhm_term_timeout=15
+PROG_OPTIONS=""
 
 prevent_netifd_to_configure_wireless()
 {
@@ -60,30 +66,29 @@ init_wld()
 
 }
 
-case $1 in
-    boot)
-        init_wld
-        process_boot ${name} -D
-        ;;
-    start)
-        init_wld
-        process_start ${name} -D
-        ;;
-    stop)
-        process_stop ${name} ${pwhm_term_timeout}
-        ;;
-    shutdown)
-        process_shutdown ${name} ${pwhm_term_timeout}
-        ;;
-    restart)
-        $0 stop
-        $0 start
-        ;;
-    debuginfo)
-        process_debug_info ${datamodel_root}
-        /usr/lib/debuginfo/debug_wifi.sh
-        ;;
-    *)
-        echo "Usage : $0 [start|boot|stop|shutdown|debuginfo|restart]"
-        ;;
-esac
+#Guideline- this function has the instructions to execute
+#before starting this service
+#End
+
+preservice_hook() {
+    logger -s "pre-service hook ${name}"
+    init_wld
+}
+
+#Guideline- uncomment this function and place the instructions
+#for functionality to execute after stopping this service
+#End
+
+#postservice_hook() {
+#    logger -s "post-service hook ${name}"
+#}
+
+start_service() {
+    preservice_hook
+    register_service ${name} ${PROG} ${PROG_OPTIONS}
+}
+
+debuginfo() {
+    process_debug_info ${datamodel_root}
+    /usr/lib/debuginfo/debug_wifi.sh
+}
