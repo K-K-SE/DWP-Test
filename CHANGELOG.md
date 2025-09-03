@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.26.2 - 2025-09-03(11:21:31 +0000)
+
+### Other
+
+- TR-181: WiFi - power management
+
 ## Release sah-next_v7.26.1 - 2025-08-28(15:39:55 +0000)
 
 ### Other
