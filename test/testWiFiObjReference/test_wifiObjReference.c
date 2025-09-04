@@ -93,14 +93,20 @@ typedef struct {
 } test_referenceInfo_t;
 
 static void checkReference(test_referenceInfo_t* testData) {
-    char outBuf[128] = {0};
+    char outBuf[128] = {0}, expectedVal[128] = {0};
     swl_rc_ne rc = wld_util_getRealReferencePath(outBuf, sizeof(outBuf), testData->inRefPath, testData->inRefObj);
     printf("in path(%s) obj(%p) / out path(%s) rc(%d) / expec path(%s) rc(%d)\n",
            testData->inRefPath, testData->inRefObj,
            outBuf, rc,
            testData->outRefPath, testData->outRc);
     assert_int_equal(rc, testData->outRc);
-    assert_string_equal(outBuf, testData->outRefPath);
+
+    if(!swl_str_startsWith(swl_str_testData->outRefPath, ROOT_OBJ_PREFIX_STR)) {
+        swl_str_catFormat(expectedVal, sizeof(expectedVal), "%s%s", ROOT_OBJ_PREFIX_STR, swl_str_testData->outRefPath);
+    } else {
+        swl_str_copy(expectedVal, sizeof(expectedVal), swl_str_testData->outRefPath);
+    }
+    assert_string_equal(outBuf, expectedVal);
 }
 
 static void test_radioReference(void** state _UNUSED) {
