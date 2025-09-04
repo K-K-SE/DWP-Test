@@ -90,6 +90,7 @@
 #include "wld_rad_stamon.h"
 #include "wld_assocdev.h"
 #include "wld_tinyRoam.h"
+#include "wld_global_variables.h"
 
 amxd_status_t _addVAPIntf(amxd_object_t* obj _UNUSED,
                           amxd_function_t* func _UNUSED,
@@ -121,16 +122,31 @@ amxd_status_t _addVAPIntf(amxd_object_t* obj _UNUSED,
         amxd_trans_select_object(&trans, ssidObjTmpl);
         amxd_trans_add_inst(&trans, newSsidIdx, apname);
         char* ssidTmplPath = amxd_object_get_path(ssidObjTmpl, AMXD_OBJECT_INDEXED);
-        swl_str_catFormat(ssidRef, sizeof(ssidRef), "%s.%d.", ssidTmplPath, newSsidIdx);
+        swl_str_catFormat(ssidRef, sizeof(ssidRef), "%s%s.%d.", g_root_obj, ssidTmplPath, newSsidIdx);
         free(ssidTmplPath);
         SAH_TRACEZ_INFO(ME, "%s: set trans to add new ssid instance (%s) at index (%d)", pR->Name, apname, newSsidIdx);
     } else {
         amxd_trans_select_object(&trans, ssidObj);
         wld_util_getRealReferencePath(ssidRef, sizeof(ssidRef), "", ssidObj);
+
+        if(!swl_str_startsWith(ssidRef, g_root_obj)) {
+            char ssidRefCopy[128] = {0};
+            swl_str_copy(ssidRefCopy, sizeof(ssidRefCopy), ssidRef);
+            memset(ssidRef, 0, sizeof(ssidRef));
+            swl_str_catFormat(ssidRef, sizeof(ssidRef), "%s%s", g_root_obj, ssidRefCopy);
+        }
         SAH_TRACEZ_INFO(ME, "%s: select trans existing ssid instance (%s)", pR->Name, apname);
     }
+
     char lowerLayers[128] = {0};
     wld_util_getRealReferencePath(lowerLayers, sizeof(lowerLayers), "", pR->pBus);
+    if(!swl_str_startsWith(lowerLayers, g_root_obj)) {
+        char lowerLayersCopy[128] = {0};
+        swl_str_copy(lowerLayersCopy, sizeof(lowerLayersCopy), lowerLayers);
+        memset(lowerLayers, 0, sizeof(lowerLayers));
+        swl_str_catFormat(lowerLayers, sizeof(lowerLayers), "%s%s", g_root_obj, lowerLayersCopy);
+    }
+
     SAH_TRACEZ_INFO(ME, "%s: set trans ssidInst(%s) lowerLayers(%s)", pR->Name, apname, lowerLayers);
     amxd_trans_set_value(cstring_t, &trans, "LowerLayers", lowerLayers);
 
@@ -231,16 +247,29 @@ amxd_status_t _addEndPointIntf(amxd_object_t* wifi,
         amxd_trans_select_object(&trans, ssidObjTmpl);
         amxd_trans_add_inst(&trans, newSsidIdx, endpointname);
         char* ssidTmplPath = amxd_object_get_path(ssidObjTmpl, AMXD_OBJECT_INDEXED);
-        swl_str_catFormat(ssidRef, sizeof(ssidRef), "%s.%d.", ssidTmplPath, newSsidIdx);
+        swl_str_catFormat(ssidRef, sizeof(ssidRef), "%s%s.%d.", g_root_obj, ssidTmplPath, newSsidIdx);
         free(ssidTmplPath);
         SAH_TRACEZ_INFO(ME, "%s: set trans to add new ssid instance (%s) at index (%d)", pR->Name, endpointname, newSsidIdx);
     } else {
         amxd_trans_select_object(&trans, ssidObj);
         wld_util_getRealReferencePath(ssidRef, sizeof(ssidRef), "", ssidObj);
+
+        if(!swl_str_startsWith(ssidRef, g_root_obj)) {
+            char ssidRefCopy[128] = {0};
+            swl_str_copy(ssidRefCopy, sizeof(ssidRefCopy), ssidRef);
+            memset(ssidRef, 0, sizeof(ssidRef));
+            swl_str_catFormat(ssidRef, sizeof(ssidRef), "%s%s", g_root_obj, ssidRefCopy);
+        }
         SAH_TRACEZ_INFO(ME, "%s: select trans existing ssid instance (%s)", pR->Name, endpointname);
     }
     char lowerLayers[128] = {0};
     wld_util_getRealReferencePath(lowerLayers, sizeof(lowerLayers), "", pR->pBus);
+    if(!swl_str_startsWith(lowerLayers, g_root_obj)) {
+        char lowerLayersCopy[128] = {0};
+        swl_str_copy(lowerLayersCopy, sizeof(lowerLayersCopy), lowerLayers);
+        memset(lowerLayers, 0, sizeof(lowerLayers));
+        swl_str_catFormat(lowerLayers, sizeof(lowerLayers), "%s%s", g_root_obj, lowerLayersCopy);
+    }
     SAH_TRACEZ_INFO(ME, "%s: set trans ssidInst(%s) lowerLayers(%s)", pR->Name, endpointname, lowerLayers);
     amxd_trans_set_value(cstring_t, &trans, "LowerLayers", lowerLayers);
 
