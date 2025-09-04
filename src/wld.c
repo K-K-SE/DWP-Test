@@ -182,6 +182,11 @@ static void wld_plugin_set_busctx(amxo_parser_t* parser) {
 
 void wld_plugin_init(amxd_dm_t* dm,
                      amxo_parser_t* parser) {
+    if(dm != NULL) {
+        /* Set the priority of the datamodel signal manager to high */
+        amxp_sigmngr_set_priority(&dm->sigmngr,
+                                  amxp_sigmngr_high);
+    }
     wld_plugin_dm = dm;
     wld_plugin_parser = parser;
     wifi = amxd_dm_findf(wld_plugin_dm, "WiFi.");
