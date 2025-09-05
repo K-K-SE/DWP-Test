@@ -119,6 +119,9 @@ int wifiGen_rad_miscHasSupport(T_Radio* pRad, T_AccessPoint* pAp, char* buf, int
             //Only consider MLO capability when running multiband single hostapd
             ret &= (wifiGen_hapd_countGrpMembers(pRad) > 1);
         }
+        if(swl_str_matches(buf, "RADAR_BACKGROUND")) {
+            ret &= (pRad && pRad->bgdfs_config.available);
+        }
     }
     return ret;
 }
@@ -889,6 +892,7 @@ static swl_rc_ne s_checkAndStartZwDfs(T_Radio* pRad, bool direct) {
        !wld_rad_isUpExt(pRad) ||
        wld_rad_hasRunningEndpoint(pRad) ||
        (wld_chanmgt_getCurBw(pRad) > pRad->maxChannelBandwidth) ||
+       wld_bgdfs_isDisabled(pRad) ||
        (pRad->bgdfs_config.status != BGDFS_STATUS_IDLE)) {
         return SWL_RC_DONE;
     }
