@@ -3106,6 +3106,17 @@ define probelist_t{
 			on event "*" call wld_rad_config_set80211beConfig_ocf;
 
 			/**
+			 * requiring MLDUnit to be configured (in SLO or MLO modes) for enabling 11be on this radio.
+                         * (i.e Setting SSID..MLDUnit > -1)
+			 * 1 MLDUnit must be configured.
+			 * 0 MLDUnit may not be configured.
+			 * -1 driver default: MLDUnit is required if MLO is supported
+			 */
+			%protected %persistent int8 RequireMLDUnit {
+				default -1;
+			}
+
+			/**
 			 * Configure if the Enhanced Multi-Link Multi-Radio (EMLMR) operation is enabled on this radio.
 			 * Note that this shall only be applied if EMLMRSupport is present.
 			 * 0 disable.

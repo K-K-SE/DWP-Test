@@ -259,7 +259,7 @@ void wld_hostapd_cfgFile_setRadioConfig(T_Radio* pRad, swl_mapChar_t* radConfigM
     }
     swl_chanspec_t tgtChspec = s_getCfgTgtChspec(pRad);
 
-    bool enableRad11be = wld_rad_hasConnectedEpWithRadStd(pRad, SWL_RADSTD_BE) || (wld_rad_checkEnabledRadStd(pRad, SWL_RADSTD_BE) && wld_rad_hasUsableApMld(pRad, 1));
+    bool enableRad11be = wld_rad_is11beUsable(pRad);
     /*
      * hostapd: Enabling HE is mandatory to enable EHT mode
      * ref: https://git.w1.fi/cgit/hostap/commit/?id=8dcc2139ff8f9d767e46bc09276b55e33561cc35
@@ -898,17 +898,20 @@ static bool s_setVapCommonConfig(T_AccessPoint* pAP, swl_mapChar_t* vapConfigMap
         swl_mapChar_add(vapConfigMap, "qos_map_set", pAP->cfg11u.qosMapSet);
     }
 
-    bool enableVap11be = false;
-    if(wld_rad_checkEnabledRadStd(pRad, SWL_RADSTD_BE)) {
-        if(wld_mld_isLinkUsable(pSSID->pMldLink)) {
+    bool enableRad11be = wld_rad_is11beUsable(pRad);
+    bool enableVap11be = enableRad11be;
+    if(enableRad11be && wld_rad_isMloCapable(pRad)) {
+        if(wld_mld_isLinkUsable(pSSID->pMldLink) ||
+           ((pRad->cfg11be.requireMLDUnit == SWL_TRL_FALSE) &&
+            (wld_mld_countNeighEnabledLinks(pAP->pSSID->pMldLink) <= 1))) {
             /* AP MLD - Whether this AP is a part of an AP MLD
              * 0 = no (no MLO)
              * 1 = yes (MLO) */
             swl_mapCharFmt_addValInt32(vapConfigMap, "mld_ap", 1);
-            enableVap11be = true;
-        } else {
+        } else if(pRad->cfg11be.requireMLDUnit != SWL_TRL_FALSE) {
             /* if no MLO, then no 11BE */
             swl_mapCharFmt_addValInt32(vapConfigMap, "disable_11be", 1);
+            enableVap11be = false;
         }
     }
 

@@ -126,6 +126,9 @@ static T_SSID* s_fetchLinkSSID(const char* mldIface, int32_t linkId, const char*
     T_SSID* pSSID = wld_ssid_getSsidByIfName(mldIface);
     ASSERT_NOT_NULL(pSSID, NULL, ME, "no ssid is matching iface(%s) linkId(%d) of sock(%s)",
                     mldIface, linkId, sockName);
+    T_Radio* pRad = pSSID->RADIO_PARENT;
+    ASSERT_NOT_NULL(pRad, NULL, ME, "no radio mapped to iface(%s) linkId(%d) of sock(%s)",
+                    mldIface, linkId, sockName);
     if(linkId < 0) {
         ASSERTI_FALSE(wld_mld_isLinkEnabled(pSSID->pMldLink), NULL,
                       ME, "skip sock(%s): wait for mld link socket for ssid %s", sockName, pSSID->Name);
@@ -133,8 +136,10 @@ static T_SSID* s_fetchLinkSSID(const char* mldIface, int32_t linkId, const char*
                         mldIface, linkId, sockName, pSSID->Name);
         return pSSID;
     }
-    ASSERT_TRUE(pSSID->mldUnit >= 0, NULL, ME, "iface(%s) linkId(%d) sock(%s) => ssid(%s) is not mld member",
-                mldIface, linkId, sockName, pSSID->Name);
+    if(wld_rad_check11beRequireMldUnits(pRad)) {
+        ASSERT_TRUE(pSSID->mldUnit >= 0, NULL, ME, "iface(%s) linkId(%d) sock(%s) => ssid(%s) is not mld member",
+                    mldIface, linkId, sockName, pSSID->Name);
+    }
     if(((pSSID = s_fetchLinkSSIDWithNl80211(mldIface, linkId)) != NULL) ||
        ((pSSID = s_fetchLinkSSIDWithWpaCtrl(mldIface, linkId, sockName)) != NULL)) {
         return pSSID;
@@ -163,7 +168,7 @@ T_SSID* wifiGen_mld_fetchSockLinkSSID(wld_wpaCtrlMngr_t* pMgr, const char* sockN
     T_SSID* pLinkSSID = s_fetchLinkSSID(mldIface, linkId, sockName);
     ASSERTS_NOT_NULL(pLinkSSID, NULL, ME, "sock(%s): Fail to match any SSID", sockName);
 
-    if(wld_mld_getLinkId(pLinkSSID->pMldLink) != linkId) {
+    if(wld_ssid_getMLDLinkID(pLinkSSID) != linkId) {
         wld_ssid_setMLDLinkID(pLinkSSID, linkId);
         swl_mlo_role_e mldRole;
         if(linkId == NO_LINK_ID) {

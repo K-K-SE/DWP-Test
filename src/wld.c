@@ -444,6 +444,7 @@ T_Radio* wld_createRadio(const char* name, vendor_t* vendor, int idx) {
     pR->powerCapability = M_RAD_POW_MODE_ON;
     pR->currentPowerMode = RAD_POW_MODE_ON;
     pR->confPowerMode = RAD_POW_MODE_ON;
+    pR->cfg11be.requireMLDUnit = SWL_TRL_UNKNOWN;
 
     /* Update our RO driver parameters in this T_Radio structure */
     pR->pFA->mfn_wrad_supports(pR, NULL, 0);

@@ -893,11 +893,11 @@ static void s_handleAssocMsgAffiliatedSta(T_AccessPoint* pAP, T_AssociatedDevice
 
     wld_affiliatedSta_t* afSta = wld_ad_getOrAddAffiliatedSta(pAD, pAP);
     ASSERT_NOT_NULL(afSta, , ME, "%s: create affiliatedSta (linkId:%u,mac:%s) failed for sta(%s)!", pAP->alias,
-                    wld_mld_getLinkId(pAP->pSSID->pMldLink), swl_typeMacBin_toBuf32Ref(mac).buf,
+                    wld_ssid_getMLDLinkID(pAP->pSSID), swl_typeMacBin_toBuf32Ref(mac).buf,
                     pAD->Name);
     afSta->active = true;
     afSta->mac = *mac;
-    afSta->linkId = wld_mld_getLinkId(pAP->pSSID->pMldLink);
+    afSta->linkId = wld_ssid_getMLDLinkID(pAP->pSSID);
     afSta->lastDataDownlinkRate = pWirelessDevIE->maxDownlinkRateSupported;
     afSta->lastDataUplinkRate = pWirelessDevIE->maxUplinkRateSupported;
 

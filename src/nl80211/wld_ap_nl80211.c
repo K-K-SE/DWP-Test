@@ -109,7 +109,7 @@ static bool s_matchVapIfSta(T_AccessPoint* pAP, wld_nl80211_stationInfo_t* pStat
     ASSERTS_NOT_NULL(pAP, false, ME, "NULL");
     ASSERTS_NOT_NULL(pStationInfo, false, ME, "NULL");
     ASSERTW_FALSE(swl_mac_binIsNull(&pStationInfo->macAddr), false, ME, "null mac addr");
-    int16_t apLinkId = wld_mld_getLinkId(pAP->pSSID->pMldLink);
+    int16_t apLinkId = wld_ssid_getMLDLinkID(pAP->pSSID);
     if((pStationInfo->nrLinks > 0) && (apLinkId >= 0)) {
         //match stations connected to AP MLD link
         for(uint32_t i = 0; i < pStationInfo->nrLinks; i++) {

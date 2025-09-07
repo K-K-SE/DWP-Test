@@ -3640,13 +3640,43 @@ bool wld_rad_hasMloSupport(T_Radio* pRad) {
     return (wld_rad_isMloCapable(pRad) && wld_rad_checkEnabledRadStd(pRad, SWL_RADSTD_BE));
 }
 
+/*
+ * returns whether 11BE requires configuring SSID MLDUnits:
+ * - when explicitely required
+ * - when not indicated but radio is mlo capable
+ */
+bool wld_rad_check11beRequireMldUnits(T_Radio* pRad) {
+    ASSERTS_NOT_NULL(pRad, false, ME, "NULL");
+    return ((pRad->cfg11be.requireMLDUnit == SWL_TRL_TRUE) ||
+            ((pRad->cfg11be.requireMLDUnit == SWL_TRL_UNKNOWN) && wld_rad_isMloCapable(pRad)));
+}
+
+/*
+ * returns whether 11BE can be used on radio:
+ * 0) 11be connection established on backhaul
+ * 1) 11be operating standard supported and enabled on fronthaul
+ * 1.1) MLDUnit not required for 11be
+ * 1.2) or has at least 1 usable APMLD link (shared mldunit, ssid, secConf ...)
+ */
+bool wld_rad_is11beUsable(T_Radio* pRad) {
+    ASSERTS_NOT_NULL(pRad, false, ME, "NULL");
+    if(wld_rad_hasConnectedEpWithRadStd(pRad, SWL_RADSTD_BE) ||
+       (wld_rad_checkEnabledRadStd(pRad, SWL_RADSTD_BE) &&
+        (!wld_rad_check11beRequireMldUnits(pRad) ||
+         (wld_rad_hasUsableApMld(pRad, 1))))) {
+        return true;
+    }
+    return false;
+}
+
 bool wld_rad_hasActiveApMld(T_Radio* pRad, uint32_t minNLinks) {
     ASSERTS_NOT_NULL(pRad, false, ME, "NULL");
     T_AccessPoint* pAP;
     wld_rad_forEachAp(pAP, pRad) {
         if((pAP->pSSID != NULL) &&
-           (wld_mld_isLinkActive(pAP->pSSID->pMldLink)) &&
-           (wld_mld_countNeighActiveLinks(pAP->pSSID->pMldLink) >= minNLinks)) {
+           (wld_ssid_hasValidMLDLinkID(pAP->pSSID)) &&
+           ((minNLinks <= 1) ||
+            (wld_mld_countNeighActiveLinks(pAP->pSSID->pMldLink) >= minNLinks))) {
             return true;
         }
     }

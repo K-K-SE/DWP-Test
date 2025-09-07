@@ -115,8 +115,24 @@ static void s_setEMLSREnable_pwf(void* priv _UNUSED, amxd_object_t* object, amxd
     SAH_TRACEZ_OUT(ME);
 }
 
+static void s_setRequireMLDUnit_pwf(void* priv _UNUSED, amxd_object_t* object, amxd_param_t* param _UNUSED, const amxc_var_t* const newValue) {
+    SAH_TRACEZ_IN(ME);
+    T_Radio* pR = wld_rad_fromObj(amxd_object_get_parent(object));
+    ASSERT_NOT_NULL(pR, , ME, "NULL");
+    swl_trl_e newVal = swl_trl_fromInt(amxc_var_get_const_int8_t(newValue));
+
+    SAH_TRACEZ_INFO(ME, "%s: RequireMLDUnit oldValue:%d newValue:%d", pR->Name, pR->cfg11be.requireMLDUnit, newVal);
+
+    if(pR->cfg11be.requireMLDUnit != newVal) {
+        pR->cfg11be.requireMLDUnit = newVal;
+        wld_rad_doSync(pR);
+        wld_rad_setAllMldLinksUnconfigured(pR);
+    }
+}
+
 SWLA_DM_HDLRS(sRadCfgDmHdlrs,
-              ARR(SWLA_DM_PARAM_HDLR("EMLMREnable", s_setEMLMREnable_pwf),
+              ARR(SWLA_DM_PARAM_HDLR("RequireMLDUnit", s_setRequireMLDUnit_pwf),
+                  SWLA_DM_PARAM_HDLR("EMLMREnable", s_setEMLMREnable_pwf),
                   SWLA_DM_PARAM_HDLR("EMLSREnable", s_setEMLSREnable_pwf)));
 
 void _wld_rad_config_set80211beConfig_ocf(const char* const sig_name,

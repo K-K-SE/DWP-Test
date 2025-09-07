@@ -2554,6 +2554,7 @@ static void s_vap_updateState(T_AccessPoint* pAP) {
 
 void wld_vap_updateState(T_AccessPoint* pAP) {
     ASSERT_NOT_NULL(pAP, , ME, "NULL");
+    s_vap_updateState(pAP);
     T_SSID* pSSID = (T_SSID*) pAP->pSSID;
     ASSERT_NOT_NULL(pSSID, , ME, "%s: SSID reference is NULL", pAP->alias);
     wld_mldLink_t* pLink = pSSID->pMldLink;
@@ -2561,12 +2562,10 @@ void wld_vap_updateState(T_AccessPoint* pAP) {
         /* if part of an MLD, update all links */
         wld_for_eachNeighMldLink_safe(pNgLink, pLink) {
             T_SSID* pNgSSID = wld_mld_getLinkSsid(pNgLink);
-            if(pNgSSID && pNgSSID->AP_HOOK) {
+            if(pNgSSID && pNgSSID->AP_HOOK && (pNgSSID->AP_HOOK != pAP)) {
                 s_vap_updateState(pNgSSID->AP_HOOK);
             }
         }
-    } else {
-        s_vap_updateState(pAP);
     }
 }
 

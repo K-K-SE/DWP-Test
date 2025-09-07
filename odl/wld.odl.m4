@@ -155,6 +155,7 @@ m4_ifelse(DISABLE_PERSIST,y,``
                    "nlUtils" = 200,
                    "rad" = 200,
                    "radCaps" = 200,
+                   "radCfg" = 200,
                    "radEvtH" = 200,
                    "radIfM" = 200,
                    "radMacC" = 200,

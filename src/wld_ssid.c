@@ -860,6 +860,9 @@ void wld_ssid_setMLDRole(T_SSID* pSSID, swl_mlo_role_e mldRole) {
 
 void wld_ssid_setMLDLinkID(T_SSID* pSSID, int16_t mldLinkId) {
     ASSERTS_NOT_NULL(pSSID, , ME, "NULL");
+    if((mldLinkId < 0) && (pSSID->mldRole != SWL_MLO_ROLE_NONE)) {
+        wld_ssid_setMLDRole(pSSID, SWL_MLO_ROLE_NONE);
+    }
     wld_mld_setLinkId(pSSID->pMldLink, mldLinkId);
     ASSERTI_NOT_EQUALS(pSSID->mldLinkId, mldLinkId, , ME, "%s: same id %d", pSSID->Name, mldLinkId);
     pSSID->mldLinkId = mldLinkId;
@@ -868,6 +871,16 @@ void wld_ssid_setMLDLinkID(T_SSID* pSSID, int16_t mldLinkId) {
     ASSERT_TRANSACTION_INIT(pSSID->pBus, &trans, , ME, "%s : trans init failure", pSSID->Name);
     amxd_trans_set_value(int16_t, &trans, "MLDLinkID", mldLinkId);
     ASSERT_TRANSACTION_LOCAL_DM_END(&trans, , ME, "trans apply failure");
+}
+
+int16_t wld_ssid_getMLDLinkID(T_SSID* pSSID) {
+    ASSERTS_NOT_NULL(pSSID, -1, ME, "NULL");
+    return pSSID->mldLinkId;
+}
+
+bool wld_ssid_hasValidMLDLinkID(T_SSID* pSSID) {
+    ASSERTS_NOT_NULL(pSSID, false, ME, "NULL");
+    return (pSSID->mldLinkId >= 0);
 }
 
 void wld_ssid_setMLDStatus(T_SSID* pSSID, swl_mlo_intfMldStatus_e mldStatus) {

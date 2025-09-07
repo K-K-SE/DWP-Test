@@ -274,7 +274,7 @@ static uint32_t s_getNetlinkAllStaInfo(T_AccessPoint* pAP) {
         T_AssociatedDevice* pAD = NULL;
         wld_nl80211_stationInfo_t* pStationInfo = &pAllStaInfo[id];
         if((pStationInfo->nrLinks <= 1) ||
-           ((pStationInfo->linkId >= 0) && (wld_mld_getLinkId(pAP->pSSID->pMldLink) == pStationInfo->linkId)) ||
+           ((pStationInfo->linkId >= 0) && (wld_ssid_getMLDLinkID(pAP->pSSID) == pStationInfo->linkId)) ||
            ((pStationInfo->linkId < 0) && (wld_ap_hostapd_isMainStaMldLink(pAP, &pStationInfo->macAddr)))) {
             pAD = wld_vap_findOrCreateAssociatedDevice(pAP, &pStationInfo->macAddr);
         } else {

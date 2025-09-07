@@ -86,6 +86,8 @@ int32_t wld_rad_getHighestVapAutoMacBssIndex(T_Radio* pRad);
 void wld_ssid_setMLDRole(T_SSID* pSSID, swl_mlo_role_e mldRole);
 void wld_ssid_setMLDLinkID(T_SSID* pSSID, int16_t mldLinkId);
 void wld_ssid_setMLDStatus(T_SSID* pSSID, swl_mlo_intfMldStatus_e mldStatus);
+int16_t wld_ssid_getMLDLinkID(T_SSID* pSSID);
+bool wld_ssid_hasValidMLDLinkID(T_SSID* pSSID);
 
 T_SSID* wld_ssid_createApSsid(T_AccessPoint* pAP);
 T_SSID* wld_ssid_fromObj(amxd_object_t* ssidObj);

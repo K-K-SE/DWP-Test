@@ -1283,6 +1283,7 @@ typedef struct wld_radioCap {
 } wld_radioCap_t;
 
 typedef struct wld_cfg11be {
+    swl_trl_e requireMLDUnit;   //requiring MLD unit (SLO or MLO) for 11be: default -1: required if MLO is supported
     swl_trl_e emlmrEnable;
     swl_trl_e emlsrEnable;
 } wld_cfg11be_t;
