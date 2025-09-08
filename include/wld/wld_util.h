@@ -382,6 +382,10 @@ amxd_object_t* wld_util_getNextObjInst(amxd_object_t* instance);
  */
 swl_rc_ne wld_util_getRealReferencePath(char* outRefPath, size_t outRefPathSize, const char* currRefPath, amxd_object_t* currRefObj);
 
+const char* wld_util_getReferencePathPrefix();
+bool wld_util_setReferencePathPrefix(const char* prefix);
+bool wld_util_addReferencePathPrefix(char* outRefPath, size_t outRefPathSize, const char* currRefPath);
+
 swl_rc_ne wld_util_getManagementFrameParameters(T_Radio* pRad, wld_util_managementFrame_t* mgmtFrame, amxc_var_t* args);
 
 /**
