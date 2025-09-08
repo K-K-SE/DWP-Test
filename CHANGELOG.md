@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.27.0 - 2025-09-08(13:28:57 +0000)
+
+### Other
+
+- add option to enable WiFi7 SLO without MLDUnit setting
+
 ## Release sah-next_v7.26.7 - 2025-09-08(13:13:06 +0000)
 
 ### Other
