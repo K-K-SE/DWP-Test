@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.26.6 - 2025-09-08(12:40:17 +0000)
+
+### Other
+
+- fail to start hostapd with only 11be enabled
+
 ## Release sah-next_v7.26.5 - 2025-09-08(12:22:39 +0000)
 
 ### Other
