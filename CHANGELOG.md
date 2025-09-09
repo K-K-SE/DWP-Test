@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.27.3 - 2025-09-09(22:57:49 +0000)
+
+### Other
+
+- - Support MLDLinkID value 0 in interface info retrieval
+
 ## Release sah-next_v7.27.2 - 2025-09-09(16:52:42 +0000)
 
 ### Other
