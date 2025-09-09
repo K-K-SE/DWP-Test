@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.27.2 - 2025-09-09(16:52:42 +0000)
+
+### Other
+
+- - Reduce excessive deauthentication frames during hostapd reload
+
 ## Release sah-next_v7.27.1 - 2025-09-09(11:53:58 +0000)
 
 ### Other
