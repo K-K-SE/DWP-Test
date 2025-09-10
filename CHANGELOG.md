@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.27.5 - 2025-09-10(17:49:26 +0000)
+
+### Other
+
+- prim APMLD link vap5g0priv remains down after toggle
+
 ## Release sah-next_v7.27.4 - 2025-09-10(08:53:16 +0000)
 
 ### Other
