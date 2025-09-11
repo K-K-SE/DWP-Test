@@ -301,7 +301,7 @@ void wld_hostapd_cfgFile_setRadioConfig(T_Radio* pRad, swl_mapChar_t* radConfigM
                 swl_str_cat(htCaps, sizeof(htCaps), "[SHORT-GI-40]");
             }
             if(pRad->htCapabilities & M_SWL_80211_HTCAPINFO_MODE_40) {
-                swl_str_cat(htCaps, sizeof(htCaps), "[DSSS_CCK_MODE_40]");
+                swl_str_cat(htCaps, sizeof(htCaps), "[DSSS_CCK-40]");
             }
         }
         if(s_checkSGI(pRad, SWL_SGI_400)) {
@@ -415,6 +415,11 @@ void wld_hostapd_cfgFile_setRadioConfig(T_Radio* pRad, swl_mapChar_t* radConfigM
         }
         if(pRad->vhtCapabilities & M_SWL_80211_VHTCAPINFO_TX_ANT_PAT_CONS) {
             swl_str_cat(vhtCaps, sizeof(vhtCaps), "[TX-ANTENNA-PATTERN]");
+            n = pRad->nrActiveAntenna[COM_DIR_TRANSMIT];
+            if((n > 1) && (n <= 4)) {
+                swl_str_catFormat(vhtCaps, sizeof(vhtCaps), "[BF-ANTENNA-%d]", n);
+                swl_str_catFormat(vhtCaps, sizeof(vhtCaps), "[SOUNDING-DIMENSION-%d]", n);
+            }
         }
         /*
          * only add vht_caps tags when they are really supported by the driver (nl80211 phy caps).
@@ -542,10 +547,10 @@ void wld_hostapd_cfgFile_setRadioConfig(T_Radio* pRad, swl_mapChar_t* radConfigM
             bool beamformerSupported = (tgtChW <= SWL_BW_80MHZ) ? SWL_BIT_IS_SET(pRad->bfCapsSupported[COM_DIR_TRANSMIT], RAD_BF_CAP_EHT_MU_80MHZ) :
                 (tgtChW == SWL_BW_160MHZ) ? SWL_BIT_IS_SET(pRad->bfCapsSupported[COM_DIR_TRANSMIT], RAD_BF_CAP_EHT_MU_160MHZ) :
                 (tgtChW == SWL_BW_320MHZ) ? SWL_BIT_IS_SET(pRad->bfCapsSupported[COM_DIR_TRANSMIT], RAD_BF_CAP_EHT_MU_320MHZ) : false;
-            bool beamformerEnabled = (tgtChW <= SWL_BW_80MHZ) ? SWL_BIT_IS_SET(pRad->bfCapsEnabled[COM_DIR_TRANSMIT], RAD_BF_CAP_EHT_MU_80MHZ) :
-                (tgtChW == SWL_BW_160MHZ) ? SWL_BIT_IS_SET(pRad->bfCapsEnabled[COM_DIR_TRANSMIT], RAD_BF_CAP_EHT_MU_160MHZ) :
-                (tgtChW == SWL_BW_320MHZ) ? SWL_BIT_IS_SET(pRad->bfCapsEnabled[COM_DIR_TRANSMIT], RAD_BF_CAP_EHT_MU_320MHZ) :
-                SWL_BIT_IS_ONLY_SET(pRad->bfCapsEnabled[COM_DIR_TRANSMIT], RAD_BF_CAP_DEFAULT);
+            bool beamformerEnabled = SWL_BIT_IS_ONLY_SET(pRad->bfCapsEnabled[COM_DIR_TRANSMIT], RAD_BF_CAP_DEFAULT) ? beamformerSupported :
+                ((tgtChW <= SWL_BW_80MHZ) ? SWL_BIT_IS_SET(pRad->bfCapsEnabled[COM_DIR_TRANSMIT], RAD_BF_CAP_EHT_MU_80MHZ) :
+                 (tgtChW == SWL_BW_160MHZ) ? SWL_BIT_IS_SET(pRad->bfCapsEnabled[COM_DIR_TRANSMIT], RAD_BF_CAP_EHT_MU_160MHZ) :
+                 (tgtChW == SWL_BW_320MHZ) ? SWL_BIT_IS_SET(pRad->bfCapsEnabled[COM_DIR_TRANSMIT], RAD_BF_CAP_EHT_MU_320MHZ) : 0);
             if(muMimo && beamformerSupported && beamformerEnabled) {
                 swl_mapCharFmt_addValInt32(radConfigMap, "eht_mu_beamformer", 1);
             }

@@ -979,9 +979,10 @@ swl_rc_ne wifiGen_rad_getChanspec(T_Radio* pRad, swl_chanspec_t* pChSpec) {
 }
 
 uint32_t s_writeAntennaCtrl(T_Radio* pRad, com_dir_e comdir) {
-    uint32_t maxMask = (1 << pRad->nrAntenna[comdir]) - 1;
-    uint32_t setVal = (comdir == COM_DIR_TRANSMIT) ? pRad->txChainCtrl : pRad->rxChainCtrl;
-    uint32_t val = pRad->actAntennaCtrl;
+    //if nrAntenna is unknown (-1), assume 1 antenna at least
+    int32_t maxMask = (1 << SWL_MAX(1, pRad->nrAntenna[comdir])) - 1;
+    int32_t setVal = (comdir == COM_DIR_TRANSMIT) ? pRad->txChainCtrl : pRad->rxChainCtrl;
+    int32_t val = pRad->actAntennaCtrl;
     if(setVal <= 0) {
         setVal = ((val <= 0) || (val > maxMask)) ? maxMask : val;
     }
@@ -998,7 +999,7 @@ int wifiGen_rad_antennactrl(T_Radio* pRad, int val _UNUSED, int set) {
     pRad->nrActiveAntenna[COM_DIR_TRANSMIT] = swl_bit32_getNrSet(txMapAnt);
     pRad->nrActiveAntenna[COM_DIR_RECEIVE] = swl_bit32_getNrSet(rxMapAnt);
     wld_radio_updateAntenna(pRad);
-    SAH_TRACEZ_INFO(ME, "%s: enable %u, ctrl %i %i-%i ; ant %i/%i -%i/%i",
+    SAH_TRACEZ_INFO(ME, "%s: enable %u, ctrl %i %i-%i ; ant %i/%i - %i/%i",
                     pRad->Name, pRad->enable, pRad->actAntennaCtrl, pRad->txChainCtrl, pRad->rxChainCtrl,
                     pRad->nrActiveAntenna[COM_DIR_TRANSMIT], pRad->nrAntenna[COM_DIR_TRANSMIT],
                     pRad->nrActiveAntenna[COM_DIR_RECEIVE], pRad->nrAntenna[COM_DIR_RECEIVE]);

@@ -1359,7 +1359,7 @@ static void s_setBfCap(T_Radio* pR, const amxc_var_t* const newValue, com_dir_e 
     ASSERTI_NOT_EQUALS(capEnable, pR->bfCapsEnabled[comDir], , ME, "%s bfCap no change %u %u",
                        pR->Name, comDir, capEnable);
 
-    if((capEnable & !pR->bfCapsSupported[comDir]) && (capEnable != M_RAD_BF_CAP_DEFAULT)) {
+    if((!(capEnable & pR->bfCapsSupported[comDir])) && (capEnable != M_RAD_BF_CAP_DEFAULT)) {
         SAH_TRACEZ_WARNING(ME, "%s : enabling unsupported bf cap %u: %u sup %u", pR->Name,
                            comDir, capEnable, pR->bfCapsSupported[comDir]);
     }
