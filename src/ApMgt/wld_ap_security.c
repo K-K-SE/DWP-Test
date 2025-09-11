@@ -85,7 +85,6 @@ const char* cstr_AP_EncryptionMode[] = {"Default", "AES", "TKIP", "TKIP-AES", 0}
 
 const char* g_str_wld_ap_td[AP_TD_MAX] = {"WPA3-Personal", "SAE-PK", "WPA3-Enterprise", "EnhancedOpen"};
 
-
 void wld_ap_sec_doSync(T_AccessPoint* pAP) {
     pAP->pFA->mfn_wvap_sec_sync(pAP, SET);
     wld_autoCommitMgr_notifyVapEdit(pAP);
@@ -192,6 +191,8 @@ bool wld_ap_sec_checkSecConfigParams(const char* oname, amxc_var_t* pParams, swl
     case SWL_SECURITY_APMODE_WPA2_P:
     case SWL_SECURITY_APMODE_WPA_WPA2_P:
     case SWL_SECURITY_APMODE_WPA2_WPA3_P:
+    case SWL_SECURITY_APMODE_WPA3_P_TM:
+    case SWL_SECURITY_APMODE_WPA3_P_CM:
         if(swl_str_isEmpty(keyPassPhrase) || !isValidAESKey(keyPassPhrase, PSK_KEY_SIZE_LEN - 1)) {
             SAH_TRACEZ_ERROR(ME, "%s: invalid Key(AES:%s) in WPA2 mode", oname, keyPassPhrase);
             valid = false;
@@ -516,6 +517,14 @@ static void s_setCommonSecurityConf_ocf(void* priv _UNUSED, amxd_object_t* objec
         } else if(swl_str_matches(pname, "OWETransitionInterface")) {
             valStr = amxc_var_dyncast(cstring_t, newValue);
             swl_str_copy(pAP->oweTransModeIntf, sizeof(pAP->oweTransModeIntf), valStr);
+        } else if(swl_str_matches(pname, "WPA3Compatibility")) {
+            pAP->secCfgExt.compatibilityRequested = amxc_var_dyncast(bool, newValue);
+        } else if(swl_str_matches(pname, "ForceMRSNOSupport")) {
+            pAP->secCfgExt.mrsnoSupported = amxc_var_dyncast(bool, newValue);
+            if(pAP->secCfgExt.mrsnoSupported){
+                pAP->secModesSupported |= M_SWL_SECURITY_APMODE_WPA3_P_CM;
+                pAP->secModesAvailable |= M_SWL_SECURITY_APMODE_WPA3_P_CM;
+            }
         } else if(swl_str_matches(pname, "MFPConfig")) {
             const char* mfpStr = amxc_var_constcast(cstring_t, newValue);
             pAP->mfpConfig = swl_security_mfpModeFromString(mfpStr);
@@ -615,6 +624,9 @@ static bool s_compareSecModes(T_AccessPoint* pAP1, T_AccessPoint* pAP2, swl_secu
 bool wld_ap_sec_checkSharedSecConfigs(T_AccessPoint* pAP1, T_AccessPoint* pAP2) {
     swl_security_apMode_e secModeShared;
     swl_security_apMode_e secModeCompl;
+    if(pAP1 && pAP2 && (pAP1 == pAP2)){
+        return true;
+    }
     bool modeMatch = s_compareSecModes(pAP1, pAP2, &secModeShared, &secModeCompl);
     ASSERTI_TRUE(modeMatch, modeMatch, ME, "No shared sec mode");
     T_AccessPoint* pApRef = (pAP1->secModeEnabled == secModeShared) ? pAP1 : ((pAP2->secModeEnabled == secModeShared) ? pAP2 : NULL);
