@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.27.6 - 2025-09-11(10:31:58 +0000)
+
+### Other
+
+- - Revert "prioritize the datamodel sigmngr"
+
 ## Release sah-next_v7.27.5 - 2025-09-10(17:49:26 +0000)
 
 ### Other
