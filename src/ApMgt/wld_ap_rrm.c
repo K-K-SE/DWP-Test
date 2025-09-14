@@ -215,8 +215,11 @@ amxd_status_t _sendRemoteMeasumentRequest(amxd_object_t* object,
     tpVar = amxc_var_get_key(args, "neighbor", AMXC_VAR_FLAG_DEFAULT);
     reqCall.addNeighbor = (tpVar == NULL) ? true : amxc_var_dyncast(bool, tpVar);
 
+    tpVar = amxc_var_get_key(args, "reportingDetail", AMXC_VAR_FLAG_DEFAULT);
+    reqCall.reportingDetail = (tpVar == NULL) ? 2 : SWL_MIN(2, amxc_var_dyncast(uint8_t, tpVar));
+
     const char* optionalElem = GET_CHAR(args, "optionalElements");
-    if(swl_hex_isHexChar(optionalElem, swl_str_len(optionalElem))) {
+    if((optionalElem != NULL) && swl_hex_isHexChar(optionalElem, swl_str_len(optionalElem))) {
         swl_str_copyMalloc(&reqCall.optionalEltHexStr, optionalElem);
     } else if(!swl_str_isEmpty(optionalElem)) {
         SAH_TRACEZ_ERROR(ME, "invalid optElt hex string(%s)", optionalElem);

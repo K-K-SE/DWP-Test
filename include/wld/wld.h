@@ -2298,6 +2298,7 @@ typedef struct {
     char ssid[SSID_NAME_LEN];
     bool addNeighbor;
     char* optionalEltHexStr;
+    uint8_t reportingDetail;
 } wld_rrmReq_t;
 typedef struct {
     uint32_t txPackets;         /*!< tx data packets */

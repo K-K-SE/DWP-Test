@@ -1368,8 +1368,13 @@ swl_rc_ne wld_ap_hostapd_requestRRMReport_ext(T_AccessPoint* pAP, const swl_macC
         }
     }
 
-    /* add Reporting Detail subelement */
-    bool ok = swl_str_catFormat(cmd, sizeof(cmd), "020102");
+    /* add Reporting Detail subelement:
+     * No fixed-length fields or elements [0]
+     * All fixed-length fields and any requested elements in the Request element if present [1]
+     * All fixed-length fields and elements (default, used when Reporting Detail subelement
+     * is not included in a Beacon request) [2]
+     */
+    bool ok = swl_str_catFormat(cmd, sizeof(cmd), "0201%.2x", req->reportingDetail);
     ASSERT_TRUE(ok, SWL_RC_ERROR, ME, "adding Reporting Detail subelement failed");
 
     /* add AP Channel Report subelements. */
@@ -1392,12 +1397,12 @@ swl_rc_ne wld_ap_hostapd_requestRRMReport_ext(T_AccessPoint* pAP, const swl_macC
             }
         }
     }
+
     /* add optional subelements */
     if(!swl_str_isEmpty(req->optionalEltHexStr)) {
         ok = swl_str_catFormat(cmd, sizeof(cmd), "%s", req->optionalEltHexStr);
         ASSERT_TRUE(ok, SWL_RC_ERROR, ME, "adding optional subelements failed");
     }
-
 
     char reply[8] = {0};
     bool ret = wld_wpaCtrl_sendCmdSynced(pAP->wpaCtrlInterface, cmd, reply, sizeof(reply));
@@ -1434,6 +1439,7 @@ swl_rc_ne wld_ap_hostapd_requestRRMReport(T_AccessPoint* pAP, const swl_macChar_
     reqCall.interval = randomInterval;
     reqCall.duration = measurementDuration;
     reqCall.mode = measurementMode;
+    reqCall.reportingDetail = 2;
 
     return wld_ap_hostapd_requestRRMReport_ext(pAP, sta, &reqCall);
 }
