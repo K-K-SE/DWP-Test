@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.28.0 - 2025-09-16(14:00:14 +0000)
+
+### Other
+
+- - Add configurable Reporting Detail to Beacon Request
+
 ## Release sah-next_v7.27.9 - 2025-09-16(13:07:38 +0000)
 
 ### Other
