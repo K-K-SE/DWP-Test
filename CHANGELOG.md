@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.27.9 - 2025-09-16(13:07:38 +0000)
+
+### Other
+
+- hostapd taking too long time to stop
+
 ## Release sah-next_v7.27.8 - 2025-09-16(09:24:38 +0000)
 
 ## Release sah-next_v7.27.7 - 2025-09-12(09:33:28 +0000)
