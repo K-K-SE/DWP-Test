@@ -1815,6 +1815,13 @@ typedef struct {
     amxd_object_t* object;
 } wld_vendorIe_t;
 
+typedef enum {
+    WLD_AKM24ENABLING_MODE_NEVER,
+    WLD_AKM24ENABLING_MODE_MLO,
+    WLD_AKM24ENABLING_MODE_WIFI7,
+    WLD_AKM24ENABLING_MODE_ALWAYS,
+    WLD_AKM24ENABLING_MODE_MAX,
+} wld_akm24EnablingMode_e;
 
 typedef enum {
     WLD_VAP_DRIVER_CFG_CHANGE_BSS_MAX_IDLE_PERIOD,
@@ -1883,6 +1890,7 @@ struct S_ACCESSPOINT {
     int sppAmsdu;
     int rekeyingInterval;
     int SHA256Enable;              /* (NEW) If supported add extra key protection */
+    wld_akm24EnablingMode_e Akm24EnablingMode;
     char oweTransModeIntf[32];
     wld_ap_td_m transitionDisable; /* Transition Disable indication */
 

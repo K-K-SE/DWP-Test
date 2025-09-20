@@ -686,9 +686,20 @@ define rrm_t{
 			%persistent string EncryptionMode = "Default" {
 				on action validate call check_enum ["Default", "AES", "TKIP", "TKIP-AES"];
 			}
-			/**  <p>Enable extra WPA-key encryption protection..</p>*/
-			%persistent bool SHA256Enable{
+			/**  <p>Enable extra WPA-key encryption protection.</p>*/
+			%persistent bool SHA256Enable {
 				default false;
+			}
+			/**  <p>Whether to enable AKM24 for WPA3 security
+			 *   This will cause AKM24(aka hostapd SAE-EXT) with GCMP256 to be enabled when possible in akm/pairwiseCipher.
+			 *   Options are:
+			 *   * Never : never enable, even when required for MLO
+			 *   * MLO : only enable when Radio & AP have 11be enabled, and VAP has MLDUnit configured
+			 *   * WiFi7 : only enable when Radio & AP have 11be enabled.
+			 *   * Always: Enable whenever supported and possible.</p> */
+			%persistent string Akm24EnablingMode {
+				on action validate call check_enum ["Never", "MLO", "WiFi7", "Always"];
+				default "Always";
 			}
 			/** <p>[IPAddress] The IP Address of the RADIUS server used for
 			 *  WLAN security. RadiusServerIPAddr  is only applicable when

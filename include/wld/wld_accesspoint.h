@@ -107,6 +107,7 @@ bool wld_vap_sync_assoclist(T_AccessPoint* pAP);
 void wld_ap_sec_doSync(T_AccessPoint* pAP);
 bool wld_ap_sec_checkSharedSecConfigs(T_AccessPoint* pAP1, T_AccessPoint* pAP2);
 bool wld_ap_sec_checkSecConfigParams(const char* oname, amxc_var_t* pParams, swl_security_apMode_m defModesSupported, T_Radio* pRad);
+bool wld_ap_sec_checkAkm24Enable(wld_akm24EnablingMode_e mode, bool enableRad11be, bool enableVap11be);
 
 amxd_status_t kickStation(amxd_object_t* obj_AP,
                           amxd_function_t* func,

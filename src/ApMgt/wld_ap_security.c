@@ -85,6 +85,14 @@ const char* cstr_AP_EncryptionMode[] = {"Default", "AES", "TKIP", "TKIP-AES", 0}
 
 const char* g_str_wld_ap_td[AP_TD_MAX] = {"WPA3-Personal", "SAE-PK", "WPA3-Enterprise", "EnhancedOpen"};
 
+const char* wld_akm24EnablingMode_str[] = {
+    "Never",
+    "MLO",
+    "WiFi7",
+    "Always",
+    NULL
+};
+
 void wld_ap_sec_doSync(T_AccessPoint* pAP) {
     pAP->pFA->mfn_wvap_sec_sync(pAP, SET);
     wld_autoCommitMgr_notifyVapEdit(pAP);
@@ -526,6 +534,9 @@ static void s_setCommonSecurityConf_ocf(void* priv _UNUSED, amxd_object_t* objec
             pAP->beaconProtection = amxc_var_dyncast(bool, newValue);
         } else if(swl_str_matches(pname, "SHA256Enable")) {
             pAP->SHA256Enable = amxc_var_dyncast(bool, newValue);
+        } else if(swl_str_matches(pname, "Akm24EnablingMode")) {
+            const char* mode = amxc_var_constcast(cstring_t, newValue);
+            pAP->Akm24EnablingMode = swl_conv_charToEnum(mode, wld_akm24EnablingMode_str, WLD_AKM24ENABLING_MODE_MAX, WLD_AKM24ENABLING_MODE_ALWAYS);
         } else if(swl_str_matches(pname, "TransitionDisable")) {
             const char* tdStr = amxc_var_constcast(cstring_t, newValue);
             pAP->transitionDisable = swl_conv_charToMask(tdStr, g_str_wld_ap_td, AP_TD_MAX);
@@ -597,7 +608,7 @@ static bool s_compareSecModes(T_AccessPoint* pAP1, T_AccessPoint* pAP2, swl_secu
     }
     swl_security_apMode_e secMode1 = pAP1->secModeEnabled;
     swl_security_apMode_e secMode2 = pAP2->secModeEnabled;
-    for(uint32_t i = 0; i < SWL_ARRAY_SIZE(sMixedSecModesCombs); i++) {
+    for(uint32_t i = 0; i < sizeof(sMixedSecModesCombs) / sizeof(sMixedSecModesCombs[0]); i++) {
         if(((secMode1 == sMixedSecModesCombs[i].secModeMixed) && (secMode2 == sMixedSecModesCombs[i].secModeShared)) ||
            ((secMode2 == sMixedSecModesCombs[i].secModeMixed) && (secMode1 == sMixedSecModesCombs[i].secModeShared))) {
             W_SWL_SETPTR(pSecModeShared, sMixedSecModesCombs[i].secModeShared);
@@ -662,5 +673,25 @@ bool wld_ap_sec_checkSharedSecConfigs(T_AccessPoint* pAP1, T_AccessPoint* pAP2) 
     }
 
     return (modeMatch && keyMatch);
+}
+
+/*
+ * @brief Whether to enable AKM24 for WPA3 security
+ * This will cause AKM24(aka hostapd SAE-EXT) with GCMP256 to be enabled when possible in akm/pairwiseCipher.
+ * Options are:
+ * - Mode Never : never enable, even when required for MLO
+ * - Mode MLO : only enable when Radio & AP have 11be enabled, and VAP has MLDUnit configured
+ * - Mode WiFi7 : only enable when Radio & AP have 11be enabled.
+ * - Always: Enable whenever supported and possible.
+ */
+bool wld_ap_sec_checkAkm24Enable(wld_akm24EnablingMode_e mode, bool enableRad11be, bool enableVap11be) {
+    switch(mode) {
+    case WLD_AKM24ENABLING_MODE_ALWAYS: return (enableRad11be || enableVap11be);
+    case WLD_AKM24ENABLING_MODE_WIFI7: return enableRad11be;
+    case WLD_AKM24ENABLING_MODE_MLO: return (enableRad11be && enableVap11be);
+    case WLD_AKM24ENABLING_MODE_NEVER:
+    default:
+        return false;
+    }
 }
 

@@ -924,6 +924,7 @@ static bool s_setVapCommonConfig(T_AccessPoint* pAP, swl_mapChar_t* vapConfigMap
     bool isH2E = pAP->pFA->mfn_misc_has_support(pAP->pRadio, pAP, "SAE_PWE", 0);
     bool is6g = (pAP->pRadio->operatingFrequencyBand == SWL_FREQ_BAND_EXT_6GHZ);
     char* wpa_key_str = ((strlen(pAP->keyPassPhrase) + 1) == PSK_KEY_SIZE_LEN) ? "wpa_psk" : "wpa_passphrase";
+    bool isAKM24Enable = wld_ap_sec_checkAkm24Enable(pAP->Akm24EnablingMode, enableRad11be, enableVap11be);
     switch(pAP->secModeEnabled) {
     case SWL_SECURITY_APMODE_WEP64:
     case SWL_SECURITY_APMODE_WEP128:
@@ -976,12 +977,16 @@ static bool s_setVapCommonConfig(T_AccessPoint* pAP, swl_mapChar_t* vapConfigMap
     case SWL_SECURITY_APMODE_WPA3_P_TM:
     case SWL_SECURITY_APMODE_WPA2_WPA3_P: {
         swl_mapChar_add(vapConfigMap, "wpa", "2");
-        swl_mapCharFmt_addValStr(vapConfigMap, "wpa_key_mgmt", "%s%s%s",
-                                 ((mfp != SWL_SECURITY_MFPMODE_REQUIRED) ? "WPA-PSK " : ""),
-                                 ((mfp == SWL_SECURITY_MFPMODE_REQUIRED) ? "WPA-PSK-SHA256 " : ""),
-                                 (enableVap11be ? "SAE SAE-EXT-KEY" : "SAE"));
-        swl_mapChar_add(vapConfigMap, "wpa_pairwise", enableVap11be ? "CCMP GCMP-256" : "CCMP");
-        swl_mapChar_add(vapConfigMap, "rsn_pairwise", enableVap11be ? "CCMP GCMP-256" : "CCMP");
+        swl_mapCharFmt_addValStr(vapConfigMap, "wpa_key_mgmt", "%s%s%sSAE%s%s%s",
+                                 ((mfp != SWL_SECURITY_MFPMODE_REQUIRED) ? "WPA-PSK" : ""),
+                                 ((mfp == SWL_SECURITY_MFPMODE_REQUIRED) ? "WPA-PSK-SHA256" : ""),
+                                 pAP->IEEE80211rEnable ? " FT-PSK" : "",
+                                 isAKM24Enable ? " SAE-EXT-KEY" : "",
+                                 pAP->IEEE80211rEnable ? " FT-SAE" : "",
+                                 (pAP->IEEE80211rEnable && isAKM24Enable) ? " FT-SAE-EXT-KEY" : "");
+        swl_mapChar_add(vapConfigMap, "wpa_pairwise", "CCMP");
+        swl_mapCharFmt_addValStr(vapConfigMap, "rsn_pairwise", "CCMP%s",
+                                 isAKM24Enable ? " GCMP-256" : "");
         swl_mapCharFmt_addValInt32(vapConfigMap, "wpa_group_rekey", pAP->rekeyingInterval);
         swl_mapChar_add(vapConfigMap, "wpa_ptk_rekey", "0");
         swl_mapChar_add(vapConfigMap, wpa_key_str, pAP->keyPassPhrase);
@@ -991,24 +996,26 @@ static bool s_setVapCommonConfig(T_AccessPoint* pAP, swl_mapChar_t* vapConfigMap
         if(!swl_str_isEmpty(pAP->saePassphrase)) {
             swl_mapChar_add(vapConfigMap, "sae_password", pAP->saePassphrase);
         }
-        swl_mapChar_add(vapConfigMap, "sae_require_mfp", "1");
-        swl_mapChar_add(vapConfigMap, "sae_anti_clogging_threshold", "5");
-        swl_mapChar_add(vapConfigMap, "sae_sync", "5");
+        swl_mapCharFmt_addValInt32(vapConfigMap, "sae_require_mfp", (mfp == SWL_SECURITY_MFPMODE_REQUIRED));
+        swl_mapCharFmt_addValInt32(vapConfigMap, "sae_anti_clogging_threshold", 5);
+        swl_mapCharFmt_addValInt32(vapConfigMap, "sae_sync", 5);
         swl_mapChar_add(vapConfigMap, "sae_groups", "19 20 21");
         swl_mapCharFmt_addValInt32(vapConfigMap, "ieee80211w", mfp);
         swl_mapCharFmt_addValInt32(vapConfigMap, "sae_pwe", isH2E ? 2 : 0);
-        if(enableVap11be) {
-            swl_mapChar_add(vapConfigMap, "beacon_prot", "1");
+        if(enableRad11be && pAP->beaconProtection) {
+            swl_mapCharFmt_addValInt32(vapConfigMap, "beacon_prot", 1);
         }
         break;
     }
     case SWL_SECURITY_APMODE_WPA3_P: {
         swl_mapChar_add(vapConfigMap, "wpa", "2");
-        swl_mapCharFmt_addValStr(vapConfigMap, "wpa_key_mgmt", "%s%s",
-                                 (enableVap11be ? "SAE SAE-EXT-KEY" : "SAE"),
-                                 (pAP->IEEE80211rEnable ? (enableVap11be ? " FT-SAE FT-SAE-EXT-KEY" : " FT-SAE") : ""));
-        swl_mapChar_add(vapConfigMap, "wpa_pairwise", enableVap11be ? "CCMP GCMP-256" : "CCMP");
-        swl_mapChar_add(vapConfigMap, "rsn_pairwise", enableVap11be ? "CCMP GCMP-256" : "CCMP");
+        swl_mapCharFmt_addValStr(vapConfigMap, "wpa_key_mgmt", "SAE%s%s%s",
+                                 isAKM24Enable ? " SAE-EXT-KEY" : "",
+                                 pAP->IEEE80211rEnable ? " FT-SAE" : "",
+                                 (pAP->IEEE80211rEnable && isAKM24Enable) ? " FT-SAE-EXT-KEY" : "");
+        swl_mapChar_add(vapConfigMap, "wpa_pairwise", "CCMP");
+        swl_mapCharFmt_addValStr(vapConfigMap, "rsn_pairwise", "CCMP%s",
+                                 isAKM24Enable ? " GCMP-256" : "");
         swl_mapCharFmt_addValInt32(vapConfigMap, "wpa_group_rekey", pAP->rekeyingInterval);
         swl_mapChar_add(vapConfigMap, "wpa_ptk_rekey", "0");
         // If sae_password is set, wpa_passphrase is ignored by hostapd
@@ -1023,16 +1030,17 @@ static bool s_setVapCommonConfig(T_AccessPoint* pAP, swl_mapChar_t* vapConfigMap
         swl_mapChar_add(vapConfigMap, "sae_groups", "19 20 21");
         swl_mapChar_add(vapConfigMap, "ieee80211w", "2");
         swl_mapCharFmt_addValInt32(vapConfigMap, "sae_pwe", isH2E ? is6g ? 1 : 2 : 0);
-        if(enableVap11be) {
-            swl_mapChar_add(vapConfigMap, "beacon_prot", "1");
+        if(enableRad11be && pAP->beaconProtection) {
+            swl_mapCharFmt_addValInt32(vapConfigMap, "beacon_prot", 1);
         }
         break;
     }
     case SWL_SECURITY_APMODE_OWE:
     {
         swl_mapChar_add(vapConfigMap, "wpa", "2");
-        swl_mapChar_add(vapConfigMap, "wpa_pairwise", enableVap11be ? "CCMP GCMP-256" : "CCMP");
-        swl_mapChar_add(vapConfigMap, "rsn_pairwise", enableVap11be ? "CCMP GCMP-256" : "CCMP");
+        swl_mapChar_add(vapConfigMap, "wpa_pairwise", "CCMP");
+        swl_mapCharFmt_addValStr(vapConfigMap, "rsn_pairwise", "CCMP%s",
+                                 isAKM24Enable ? " GCMP-256" : "");
         swl_mapChar_add(vapConfigMap, "wpa_key_mgmt", "OWE");
         swl_mapChar_add(vapConfigMap, "ieee80211w", "2");
         T_AccessPoint* transitionAp;
@@ -1040,8 +1048,8 @@ static bool s_setVapCommonConfig(T_AccessPoint* pAP, swl_mapChar_t* vapConfigMap
            ((transitionAp = wld_ap_getVapByName(pAP->oweTransModeIntf)) != NULL)) {
             swl_mapChar_add(vapConfigMap, "owe_transition_ifname", transitionAp->alias);
         }
-        if(enableVap11be) {
-            swl_mapChar_add(vapConfigMap, "beacon_prot", "1");
+        if(enableRad11be && pAP->beaconProtection) {
+            swl_mapCharFmt_addValInt32(vapConfigMap, "beacon_prot", 1);
         }
         break;
     }
