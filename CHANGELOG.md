@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.28.1 - 2025-09-21(16:35:06 +0000)
+
+### Other
+
+- - Prevent hidden SSIDs from being added to Reduced Neighbor Report (RNR)
+
 ## Release sah-next_v7.28.0 - 2025-09-16(14:00:14 +0000)
 
 ### Other
