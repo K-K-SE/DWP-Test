@@ -238,6 +238,7 @@ static void s_setDefaults(T_AccessPoint* pAP, T_Radio* pRad, const char* vapName
     pAP->wpsRestartOnRequest = false;
     pAP->cfg11u.interworkingEnable = false;
     memset(pAP->cfg11u.qosMapSet, 0, QOS_MAP_SET_MAX_LEN);
+    pAP->bssLoadUpdatePeriod = 0;
 }
 
 /**
@@ -2038,6 +2039,19 @@ static void s_setStaInactivityTimeout_pwf(void* priv _UNUSED, amxd_object_t* obj
     SAH_TRACEZ_OUT(ME);
 }
 
+static void s_setBssLoadUpdatePeriod_pwf(void* priv _UNUSED, amxd_object_t* object, amxd_param_t* param _UNUSED, const amxc_var_t* const newValue) {
+    SAH_TRACEZ_IN(ME);
+
+    T_AccessPoint* pAP = wld_ap_fromObj(object);
+    ASSERT_NOT_NULL(pAP, , ME, "INVALID");
+    uint16_t bssLoadUpdatePeriod = amxc_var_dyncast(uint32_t, newValue);
+    SAH_TRACEZ_INFO(ME, "%s: set bssLoadUpdatePeriod %u", pAP->alias, bssLoadUpdatePeriod);
+    pAP->bssLoadUpdatePeriod = bssLoadUpdatePeriod;
+    wld_ap_doSync(pAP);
+
+    SAH_TRACEZ_OUT(ME);
+}
+
 T_AccessPoint* wld_ap_create(T_Radio* pRad, const char* vapName, uint32_t idx) {
     return s_createAp(pRad, vapName, idx, NULL);
 }
@@ -2940,6 +2954,7 @@ SWLA_DM_HDLRS(sApDmHdlrs,
                   SWLA_DM_PARAM_HDLR("Enable", s_setApEnable_pwf),
                   SWLA_DM_PARAM_HDLR("MACAddressControlEnabled", s_setMACAddressControlEnabled_pwf),
                   SWLA_DM_PARAM_HDLR("StaInactivityTimeout", s_setStaInactivityTimeout_pwf),
+                  SWLA_DM_PARAM_HDLR("BssLoadUpdatePeriod", s_setBssLoadUpdatePeriod_pwf),
                   ),
               .instAddedCb = s_addApInst_oaf, );
 

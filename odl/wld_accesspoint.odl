@@ -510,6 +510,15 @@ define rrm_t{
 		}
 
 		/**
+		 * Period in beacon units of BSS load update
+		 * This parameter is used to enable and configure adding a BSS Load
+		 * element into Beacon and Probe Response frames
+		 */
+		%persistent %protected uint32 BssLoadUpdatePeriod {
+			default 0;
+		}
+
+		/**
 		 * The maximum number of devices that can simultaneously be connected to the access point.
 		 *
 		 * value of 0 means that there is no specific limit.

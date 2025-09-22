@@ -902,6 +902,7 @@ static bool s_setVapCommonConfig(T_AccessPoint* pAP, swl_mapChar_t* vapConfigMap
     if(pAP->cfg11u.qosMapSet[0] && pAP->WMMCapability) {
         swl_mapChar_add(vapConfigMap, "qos_map_set", pAP->cfg11u.qosMapSet);
     }
+    swl_mapCharFmt_addValInt32(vapConfigMap, "bss_load_update_period", pAP->bssLoadUpdatePeriod);
 
     bool enableRad11be = wld_rad_is11beUsable(pRad);
     bool enableVap11be = enableRad11be;
