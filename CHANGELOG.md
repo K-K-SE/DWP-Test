@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.28.2 - 2025-09-22(09:17:21 +0000)
+
+### Other
+
+- Fix of memory leak
+
 ## Release sah-next_v7.28.1 - 2025-09-21(16:35:06 +0000)
 
 ### Other
