@@ -739,7 +739,8 @@ static void s_parseEhtCapMcsSet(const struct nlattr* tbIfType, wld_nl80211_bandD
     pMcsStd->bandwidth = SWL_MAX(pMcsStd->bandwidth, pBand->mcsStds[SWL_MCS_STANDARD_HE].bandwidth);
     pMcsStd->guardInterval = pBand->mcsStds[SWL_MCS_STANDARD_HE].guardInterval;
     /* use max supported Spatial Stream found (can be different by MCS!) */
-    for(uint32_t i = 0; i < SWL_ARRAY_SIZE(mcsSet); i++) {
+    uint32_t nMaxMcsSet = (sizeof(mcsSet) / sizeof(mcsSet[0]));
+    for(uint32_t i = 0; i < nMaxMcsSet; i++) {
         pMcsStd->numberOfSpatialStream = SWL_MAX(pMcsStd->numberOfSpatialStream,
                                                  (uint32_t) (mcsSet[i] & 0xf));
     }
@@ -911,7 +912,7 @@ swl_rc_ne s_parseWiphyBands(struct nlattr* tb[], wld_nl80211_wiphyInfo_t* pWiphy
         s_parseChans(tbBand, pBand);
         s_parseDataTransmitRates(tbBand, pBand);
     }
-    for(uint32_t i = 0; i < SWL_ARRAY_SIZE(pWiphy->bands); i++) {
+    for(uint32_t i = 0; i < SWL_FREQ_BAND_MAX; i++) {
         if(pWiphy->bands[i].nChans > 0) {
             pWiphy->freqBandsMask |= SWL_BIT_SHIFT(pWiphy->bands[i].freqBand);
             pWiphy->nSSMax = SWL_MAX(pWiphy->nSSMax, pWiphy->bands[i].nSSMax);
@@ -1154,7 +1155,9 @@ static swl_rc_ne s_parseRateInfo(struct nlattr* pBitrateAttributre, wld_nl80211_
     ratePolicy[NL80211_RATE_INFO_EHT_MCS].type = NLA_U8;
     ratePolicy[NL80211_RATE_INFO_EHT_NSS].type = NLA_U8;
     ratePolicy[NL80211_RATE_INFO_EHT_GI].type = NLA_U8;
-    ratePolicy[NL80211_RATE_INFO_EHT_RU_ALLOC].type = NLA_U8;
+    if(NL80211_RATE_INFO_IS_SPECIFIED(NL80211_RATE_INFO_EHT_RU_ALLOC)) {
+        ratePolicy[NL80211_RATE_INFO_EHT_RU_ALLOC].type = NLA_U8;
+    }
     ratePolicy[NL80211_RATE_INFO_320_MHZ_WIDTH].type = NLA_FLAG;
 
 
@@ -1345,10 +1348,12 @@ swl_rc_ne wld_nl80211_parseStationInfo(struct nlattr* tb[], wld_nl80211_stationI
     /* In kernel older than 6.3, NL80211_STA_INFO_PRIMARY_LINK_ID is missing
      * In this case: to retrieve the Primary Link ID of a station,
      * we can try inferring the primary link from NL80211_ATTR_MLO_LINKS
-     * (e.g., the one with lowest link ID or the only one present).
+     * (e.g., the one of best link ID or the only one present).
      */
-    if(pStation->nrLinks) {
+    if(pStation->nrLinks == 1) {
         pStation->linkId = pStation->linksInfo[0].linkId;
+    } else if(tb[NL80211_ATTR_MLO_LINK_ID] != NULL) {
+        pStation->linkId = nla_get_u8(tb[NL80211_ATTR_MLO_LINK_ID]);
     }
     if(pSinfo[NL80211_STA_INFO_INACTIVE_TIME]) {
         pStation->inactiveTime = nla_get_u32(pSinfo[NL80211_STA_INFO_INACTIVE_TIME]);
