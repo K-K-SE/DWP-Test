@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.28.4 - 2025-09-23(12:43:16 +0000)
+
+### Other
+
+- - fix scan issues
+- SSW-11092 fix assumption on missing main staLinkId
+
 ## Release sah-next_v7.28.3 - 2025-09-23(11:35:28 +0000)
 
 ### Other
