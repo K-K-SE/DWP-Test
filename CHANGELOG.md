@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.29.0 - 2025-09-23(16:33:08 +0000)
+
+### Other
+
+- Improve WPA2/WPA3 Transition Mode Interoperability
+
 ## Release sah-next_v7.28.5 - 2025-09-23(13:08:57 +0000)
 
 ### Other
