@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.28.3 - 2025-09-23(11:35:28 +0000)
+
+### Other
+
+- - Empty wiFi configuration
+- fix missed wds vlans traffic counters
+
 ## Release sah-next_v7.28.2 - 2025-09-22(09:17:21 +0000)
 
 ### Other
