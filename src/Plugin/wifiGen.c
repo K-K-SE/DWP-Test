@@ -184,6 +184,7 @@ bool wifiGen_init() {
     fta.mfn_wvap_add_vendor_ie = wifiGen_vap_addVendorIe;
     fta.mfn_wvap_del_vendor_ie = wifiGen_vap_delVendorIe;
     fta.mfn_wvap_enab_vendor_ie = wifiGen_vap_enabVendorIe;
+    fta.mfn_wvap_getMloStats = wifiGen_vap_getMloStats;
 
     //endpoint functions
     fta.mfn_wendpoint_create_hook = wifiGen_ep_createHook;

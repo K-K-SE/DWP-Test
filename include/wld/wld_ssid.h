@@ -88,6 +88,11 @@ void wld_ssid_setMLDLinkID(T_SSID* pSSID, int16_t mldLinkId);
 void wld_ssid_setMLDStatus(T_SSID* pSSID, swl_mlo_intfMldStatus_e mldStatus);
 int16_t wld_ssid_getMLDLinkID(T_SSID* pSSID);
 bool wld_ssid_hasValidMLDLinkID(T_SSID* pSSID);
+void wld_ssid_resetMloStats(T_SSID* pSSID);
+swl_rc_ne wld_ssid_accuMloStats(T_SSID* pSSID, wld_stats_t* pDiffStats);
+swl_rc_ne wld_ssid_getMloStats(T_SSID* pSSID, wld_stats_t* pOutStats);
+swl_rc_ne wld_ssid_accuNetStats(T_SSID* pSSID, wld_stats_t* pDiffStats);
+swl_rc_ne wld_ssid_getNetStats(T_SSID* pSSID, wld_stats_t* pOutStats);
 
 T_SSID* wld_ssid_createApSsid(T_AccessPoint* pAP);
 T_SSID* wld_ssid_fromObj(amxd_object_t* ssidObj);

@@ -858,6 +858,13 @@ void wld_ssid_setMLDRole(T_SSID* pSSID, swl_mlo_role_e mldRole) {
     ASSERT_TRANSACTION_LOCAL_DM_END(&trans, , ME, "trans apply failure");
 }
 
+static void s_commitMLDLinkId(amxd_object_t* ssidObj) {
+    ASSERTS_NOT_NULL(ssidObj, , ME, "NULL");
+    T_SSID* pSSID = s_findSsid(ssidObj);
+    ASSERTS_NOT_NULL(pSSID, , ME, "NULL");
+    swl_typeUInt32_commitObjectParam(ssidObj, "MLDLinkID", pSSID->mldLinkId);
+}
+
 void wld_ssid_setMLDLinkID(T_SSID* pSSID, int16_t mldLinkId) {
     ASSERTS_NOT_NULL(pSSID, , ME, "NULL");
     if((mldLinkId < 0) && (pSSID->mldRole != SWL_MLO_ROLE_NONE)) {
@@ -865,12 +872,12 @@ void wld_ssid_setMLDLinkID(T_SSID* pSSID, int16_t mldLinkId) {
     }
     wld_mld_setLinkId(pSSID->pMldLink, mldLinkId);
     ASSERTI_NOT_EQUALS(pSSID->mldLinkId, mldLinkId, , ME, "%s: same id %d", pSSID->Name, mldLinkId);
+    if(mldLinkId < 0) {
+        wld_ssid_resetMloStats(pSSID);
+    }
     pSSID->mldLinkId = mldLinkId;
 
-    amxd_trans_t trans;
-    ASSERT_TRANSACTION_INIT(pSSID->pBus, &trans, , ME, "%s : trans init failure", pSSID->Name);
-    amxd_trans_set_value(int16_t, &trans, "MLDLinkID", mldLinkId);
-    ASSERT_TRANSACTION_LOCAL_DM_END(&trans, , ME, "trans apply failure");
+    swla_delayExec_add((swla_delayExecFun_cbf) s_commitMLDLinkId, pSSID->pBus);
 }
 
 int16_t wld_ssid_getMLDLinkID(T_SSID* pSSID) {
@@ -893,7 +900,39 @@ void wld_ssid_setMLDStatus(T_SSID* pSSID, swl_mlo_intfMldStatus_e mldStatus) {
     ASSERT_TRANSACTION_LOCAL_DM_END(&trans, , ME, "trans apply failure");
 }
 
+void wld_ssid_resetMloStats(T_SSID* pSSID) {
+    ASSERTS_NOT_NULL(pSSID, , ME, "NULL");
+    memset(&pSSID->accuMloStats, 0, sizeof(wld_stats_t));
+}
 
+swl_rc_ne wld_ssid_accuMloStats(T_SSID* pSSID, wld_stats_t* pDiffStats) {
+    ASSERTS_NOT_NULL(pSSID, SWL_RC_INVALID_PARAM, ME, "NULL");
+    ASSERTS_NOT_NULL(pDiffStats, SWL_RC_INVALID_PARAM, ME, "NULL");
+    wld_util_accumulateStats(&pSSID->accuMloStats, pDiffStats);
+    return SWL_RC_OK;
+}
+
+swl_rc_ne wld_ssid_getMloStats(T_SSID* pSSID, wld_stats_t* pOutStats) {
+    ASSERTS_NOT_NULL(pSSID, SWL_RC_INVALID_PARAM, ME, "NULL");
+    if(wld_ssid_getMLDLinkID(pSSID) < 0) {
+        return SWL_RC_NOT_AVAILABLE;
+    }
+    W_SWL_SETPTR(pOutStats, pSSID->accuMloStats);
+    return SWL_RC_OK;
+}
+
+swl_rc_ne wld_ssid_accuNetStats(T_SSID* pSSID, wld_stats_t* pDiffStats) {
+    ASSERTS_NOT_NULL(pSSID, SWL_RC_INVALID_PARAM, ME, "NULL");
+    ASSERTS_NOT_NULL(pDiffStats, SWL_RC_INVALID_PARAM, ME, "NULL");
+    wld_util_accumulateStats(&pSSID->stats, pDiffStats);
+    return SWL_RC_OK;
+}
+
+swl_rc_ne wld_ssid_getNetStats(T_SSID* pSSID, wld_stats_t* pOutStats) {
+    ASSERTS_NOT_NULL(pSSID, SWL_RC_INVALID_PARAM, ME, "NULL");
+    W_SWL_SETPTR(pOutStats, pSSID->stats);
+    return SWL_RC_OK;
+}
 
 static void s_copyEpStats(T_Stats* pStats, T_EndPointStats* pEpStats) {
     ASSERTS_NOT_NULL(pStats, , ME, "NULL");
@@ -1063,7 +1102,7 @@ static void s_setMacAddress_pwf(void* priv _UNUSED, amxd_object_t* object, amxd_
         return;
     }
     if(swl_mac_binIsNull(&mac)) {
-        SAH_TRACEZ_ERROR(ME, "[%s] SSID Mac Address is NULL: %s, skipping update", pSSID->Name, pMacStr);
+        SAH_TRACEZ_WARNING(ME, "[%s] SSID Mac Address is NULL: %s, skipping update", pSSID->Name, pMacStr);
         return;
     }
     if(!SWL_MAC_BIN_MATCHES(pSSID->MACAddress, &mac)) {
@@ -1208,9 +1247,13 @@ void syncData_SSID2OBJ(amxd_object_t* object, T_SSID* pS, int set) {
                       amxd_object_get_param_def(object, "SSID"),
                       amxd_object_get_param_value(object, "SSID"));
 
-        s_setMacAddress_pwf(NULL, object,
-                            amxd_object_get_param_def(object, "MACAddress"),
-                            amxd_object_get_param_value(object, "MACAddress"));
+        const amxc_var_t* savedMacVar = amxd_object_get_param_value(object, "MACAddress");
+        const char* savedMacStr = amxc_var_constcast(cstring_t, savedMacVar);
+        if(swl_mac_charIsValidStaMac((const swl_macChar_t*) savedMacStr)) {
+            s_setMacAddress_pwf(NULL, object,
+                                amxd_object_get_param_def(object, "MACAddress"),
+                                savedMacVar);
+        }
 
         if(!wld_ssid_isSyncEnablePending(pS)) {
             s_setEnable_pwf(NULL, object,
