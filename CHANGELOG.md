@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.29.1 - 2025-09-23(17:14:20 +0000)
+
+### Other
+
+- - Fix wpa_key_mgmt invalid value
+
 ## Release sah-next_v7.29.0 - 2025-09-23(16:33:08 +0000)
 
 ### Other
