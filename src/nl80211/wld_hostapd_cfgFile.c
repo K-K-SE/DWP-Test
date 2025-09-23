@@ -978,9 +978,9 @@ static bool s_setVapCommonConfig(T_AccessPoint* pAP, swl_mapChar_t* vapConfigMap
     case SWL_SECURITY_APMODE_WPA2_WPA3_P: {
         swl_mapChar_add(vapConfigMap, "wpa", "2");
         swl_mapCharFmt_addValStr(vapConfigMap, "wpa_key_mgmt", "%s%s%sSAE%s%s%s",
-                                 ((mfp != SWL_SECURITY_MFPMODE_REQUIRED) ? "WPA-PSK" : ""),
-                                 ((mfp == SWL_SECURITY_MFPMODE_REQUIRED) ? "WPA-PSK-SHA256" : ""),
-                                 pAP->IEEE80211rEnable ? " FT-PSK" : "",
+                                 ((mfp != SWL_SECURITY_MFPMODE_REQUIRED) ? "WPA-PSK " : ""),
+                                 ((mfp == SWL_SECURITY_MFPMODE_REQUIRED) ? "WPA-PSK-SHA256 " : ""),
+                                 pAP->IEEE80211rEnable ? "FT-PSK " : "",
                                  isAKM24Enable ? " SAE-EXT-KEY" : "",
                                  pAP->IEEE80211rEnable ? " FT-SAE" : "",
                                  (pAP->IEEE80211rEnable && isAKM24Enable) ? " FT-SAE-EXT-KEY" : "");
