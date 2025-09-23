@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.29.2 - 2025-09-23(19:40:03 +0000)
+
+### Other
+
+- only get known station stats for rssiMonitoring
+
 ## Release sah-next_v7.29.1 - 2025-09-23(17:14:20 +0000)
 
 ### Other
