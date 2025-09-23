@@ -106,7 +106,8 @@ static const char* s_fwdIfaceStdWpaCtrlEventsList[] = {
     "BEACON-REQ-TX-STATUS",
     "BEACON-RESP-RX",
     "ACL-DENY",
-    "DPP-CHIRP-RX"
+    "DPP-CHIRP-RX",
+    "DPP-RX"
 };
 
 /* Table of standard wpactrl radio events to be forwarded to other applications */
