@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.28.5 - 2025-09-23(13:08:57 +0000)
+
+### Other
+
+- - Remove existing usp socket file before starting pwhm
+
 ## Release sah-next_v7.28.4 - 2025-09-23(12:43:16 +0000)
 
 ### Other
