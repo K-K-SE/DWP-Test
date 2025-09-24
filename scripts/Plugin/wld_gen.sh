@@ -42,17 +42,25 @@ get_base_wan_address()
     fi
 }
 
+kill_process()
+{
+    killall -TERM $1 2> /dev/null && sleep 2 && killall -KILL $1 2> /dev/null
+}
+
 init_wld()
 {
     get_base_wan_address
     mkdir -p /var/lib/${name}
     touch /var/lib/${name}/${name}_config.odl
 
+    [ -S /var/run/pwhm_usp.sock ] && rm -f /var/run/pwhm_usp.sock
+
+    kill_process "hostapd"
+    kill_process "wpa_supplicant"
+
     if [ -f "/usr/lib/amx/${name}/preInit.sh" ]; then
         source /usr/lib/amx/${name}/preInit.sh
     fi
-
-    [ -S /var/run/pwhm_usp.sock ] && rm -f /var/run/pwhm_usp.sock
 
     for FILE in $(ls -1 /usr/lib/amx/${name}/modules/*/modPreInit.sh 2> /dev/null); do
        source $FILE
