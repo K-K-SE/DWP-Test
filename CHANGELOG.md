@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.29.3 - 2025-09-24(10:16:09 +0000)
+
+### Other
+
+- fix wrong radio stats when only having Auxiliary mld links
+
 ## Release sah-next_v7.29.2 - 2025-09-23(19:40:03 +0000)
 
 ### Other
