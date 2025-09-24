@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.29.4 - 2025-09-24(11:48:54 +0000)
+
+### Other
+
+- - Prevent multiple hostapd and wpa_supplicant instances after pwhm restart
+
 ## Release sah-next_v7.29.3 - 2025-09-24(10:16:09 +0000)
 
 ### Other
