@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.29.5 - 2025-09-25(08:28:02 +0000)
+
+### Other
+
+- : update security mode after a WPS session
+
 ## Release sah-next_v7.29.4 - 2025-09-24(11:48:54 +0000)
 
 ### Other
