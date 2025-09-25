@@ -775,6 +775,7 @@ int wifiGen_vap_updateApStats(T_AccessPoint* pAP) {
     ASSERT_NOT_NULL(pAP, SWL_RC_INVALID_PARAM, ME, "NULL");
     T_SSID* pSSID = pAP->pSSID;
     ASSERT_NOT_NULL(pSSID, SWL_RC_INVALID_PARAM, ME, "NULL");
+    ASSERTS_TRUE(wld_ap_hasStackEnabled(pAP), SWL_RC_INVALID_STATE, ME, "%s: down stack", pAP->alias);
     swl_rc_ne rc;
     if(wld_mld_countNeighActiveLinks(pSSID->pMldLink) > 1) {
         if((rc = s_updateApStaStats(pAP, SWL_TRL_UNKNOWN)) < SWL_RC_OK) {
