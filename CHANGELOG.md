@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.31.0 - 2025-09-30(10:32:00 +0000)
+
+### Other
+
+- add util apis to locate binExec fullpath of shell command
+
 ## Release sah-next_v7.30.1 - 2025-09-30(07:21:26 +0000)
 
 ### Other
