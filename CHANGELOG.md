@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.30.1 - 2025-09-30(07:21:26 +0000)
+
+### Other
+
+- - Fix hostapd crash due to invalid MLD context.
+
 ## Release sah-next_v7.30.0 - 2025-09-25(10:28:50 +0000)
 
 ### Other
