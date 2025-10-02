@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.31.1 - 2025-10-02(07:53:24 +0000)
+
+### Other
+
+- fix build werror issue
+- : CLONE - MAC address list loses entries
+
 ## Release sah-next_v7.31.0 - 2025-09-30(10:32:00 +0000)
 
 ### Other
