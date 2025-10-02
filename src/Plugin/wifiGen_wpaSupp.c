@@ -63,6 +63,7 @@
 #include "wld/wld_radio.h"
 #include "wld/wld_wpaSupp_cfgFile.h"
 #include "wifiGen_hapd.h"
+#include "wifiGen_wpaSupp.h"
 
 #define ME "genWsup"
 #define WPASUPP_CONF_FILE_PATH_FORMAT "/tmp/%s_wpa_supplicant.conf"
@@ -90,6 +91,14 @@ swl_rc_ne s_writeWpaSupArgsToBuf(char* args, size_t argsSize, char* confFilePath
         ret = swl_str_catFormat(args, argsSize, WPASUPP_ARGS_FORMAT, pEP->Name, cfgPath);
     }
     ASSERTI_TRUE(ret, SWL_RC_ERROR, ME, "%s: writing wpaArgs error", pEP->Name);
+
+    // Append custom arguments from daemon management
+    const wld_dmnMgt_dmnCtx_t* pDmnCtx = wld_dmnMgt_getDmnCtx("wpa_supplicant");
+    if((pDmnCtx != NULL) && (pDmnCtx->exec.customArguments != NULL) && (!swl_str_isEmpty(pDmnCtx->exec.customArguments))) {
+        SAH_TRACEZ_INFO(ME, "Appending custom arguments for wpa_supplicant: '%s'", pDmnCtx->exec.customArguments);
+        ret = swl_strlst_cat(args, argsSize, " ", pDmnCtx->exec.customArguments);
+        ASSERTI_TRUE(ret, SWL_RC_ERROR, ME, "%s: writing custom wpaArgs error", pEP->Name);
+    }
     return SWL_RC_OK;
 }
 swl_rc_ne wifiGen_wpaSupp_init(T_EndPoint* pEP) {
@@ -148,3 +157,72 @@ bool wifiGen_wpaSupp_isRunning(T_EndPoint* pEP) {
     return ((pEP != NULL) && (wld_secDmn_isRunning(pEP->wpaSupp)));
 }
 
+// Function to restart all wpa_supplicant instances when CustomArguments change
+swl_rc_ne wifiGen_wpaSupp_restartAllInstances(vendor_t* pVdr) {
+    ASSERT_NOT_NULL(pVdr, SWL_RC_INVALID_PARAM, ME, "NULL");
+
+    T_Radio* pRad = NULL;
+    int radioCount = 0;
+    int endpointCount = 0;
+    wld_for_eachRad(pRad) {
+        radioCount++;
+        SAH_TRACEZ_INFO(ME, "Processing radio %d: %s", radioCount, pRad->Name);
+        T_EndPoint* pEP = NULL;
+        wld_rad_forEachEp(pEP, pRad) {
+            endpointCount++;
+            SAH_TRACEZ_INFO(ME, "Processing endpoint %d: %s", endpointCount, pEP->Name);
+            if(pEP->wpaSupp != NULL) {
+                // Check if wpa_supplicant is running
+                if(wld_secDmn_isRunning(pEP->wpaSupp)) {
+                    SAH_TRACEZ_INFO(ME, "Wpa_supplicant is running for endpoint %s, stopping it first", pEP->Name);
+                    wifiGen_wpaSupp_stopDaemon(pEP);
+
+                    // Wait a bit for graceful shutdown
+                    usleep(100000); // 100ms
+
+                    // Force kill if still running
+                    if(wld_secDmn_isRunning(pEP->wpaSupp)) {
+                        SAH_TRACEZ_WARNING(ME, "Force killing wpa_supplicant for endpoint %s after first attempted failed", pEP->Name);
+                        wifiGen_wpaSupp_stopDaemon(pEP);
+                        usleep(50000); // 50ms
+                    }
+                }
+                // Update arguments with new custom arguments before restart
+                const wld_dmnMgt_dmnCtx_t* pDmnCtx = wld_dmnMgt_getDmnCtx("wpa_supplicant");
+                if((pDmnCtx != NULL) && (pDmnCtx->exec.customArguments != NULL) && (!swl_str_isEmpty(pDmnCtx->exec.customArguments))) {
+                    SAH_TRACEZ_INFO(ME, "Updating wpa_supplicant arguments for endpoint %s with: '%s'", pEP->Name, pDmnCtx->exec.customArguments);
+                    // Store the custom arguments for this daemon instance
+                    wifiGen_wpaSupp_storeCustomArgs(pEP->wpaSupp, pDmnCtx->exec.customArguments);
+                }
+
+                SAH_TRACEZ_INFO(ME, "Starting wpa_supplicant for endpoint %s with new arguments", pEP->Name);
+                wifiGen_wpaSupp_startDaemon(pEP);
+            } else {
+                SAH_TRACEZ_INFO(ME, "Endpoint %s has NO wpa_supplicant instance", pEP->Name);
+            }
+        }
+    }
+    return SWL_RC_OK;
+}
+
+// Function to store custom arguments for wpa_supplicant daemon
+swl_rc_ne wifiGen_wpaSupp_storeCustomArgs(wld_secDmn_t* pSecDmn, const char* customArgs) {
+    ASSERT_NOT_NULL(pSecDmn, SWL_RC_INVALID_PARAM, ME, "NULL");
+    ASSERT_NOT_NULL(customArgs, SWL_RC_INVALID_PARAM, ME, "NULL");
+
+    // Store custom arguments in the daemon process context
+    if(pSecDmn->dmnProcess != NULL) {
+        // Free existing custom arguments if any
+        if(pSecDmn->dmnProcess->args != NULL) {
+            free(pSecDmn->dmnProcess->args);
+        }
+
+        // Store new custom arguments
+        pSecDmn->dmnProcess->args = strdup(customArgs);
+        pSecDmn->dmnProcess->argLen = strlen(customArgs);
+
+        SAH_TRACEZ_INFO(ME, "Custom arguments stored successfully for wpa_supplicant");
+    }
+
+    return SWL_RC_OK;
+}

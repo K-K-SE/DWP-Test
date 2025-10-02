@@ -72,6 +72,7 @@
 #include "wifiGen_events.h"
 #include "wifiGen_hapd.h"
 #include "wifiGen_zwdfs.h"
+#include "wifiGen_wpaSupp.h"
 
 #define ME "gen"
 
@@ -84,6 +85,19 @@ swl_rc_ne wifiGen_setDmnExecSettings(vendor_t* pVdr, const char* dmnName, wld_dm
     SAH_TRACEZ_INFO(ME, "%s: set daemon %s exec settings", pVdr->name, dmnName);
     if(swl_str_matches(dmnName, HOSTAPD_CMD)) {
         wifiGen_hapd_setGlobDmnSettings(pVdr, pCfg);
+        if(pCfg->customArguments != NULL) {
+            SAH_TRACEZ_INFO(ME, "CustomArguments changed for hostapd, restarting all hostapd instances");
+            wifiGen_hapd_restartAllInstances(pVdr, pCfg);
+        } else {
+            SAH_TRACEZ_INFO(ME, "CustomArguments is NULL skipping restart");
+        }
+    } else if(swl_str_matches(dmnName, WPA_SUPPLICANT_CMD)) {
+        if(pCfg->customArguments != NULL) {
+            SAH_TRACEZ_INFO(ME, "CustomArguments changed for wpa_supplicant, restarting all wpa_supplicant instances");
+            wifiGen_wpaSupp_restartAllInstances(pVdr);
+        } else {
+            SAH_TRACEZ_INFO(ME, "CustomArguments is NULL for wpa_supplicant, skipping restart");
+        }
     }
     return SWL_RC_OK;
 }

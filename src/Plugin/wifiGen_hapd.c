@@ -542,7 +542,7 @@ static int s_grpMemberRadObjIdxCmp(const void* e1, const void* e2) {
 static char* s_getGlobHapdArgsCb(wld_secDmnGrp_t* pSecDmnGrp, void* userData _UNUSED, const wld_process_t* pProc _UNUSED) {
     char* args = NULL;
     ASSERT_NOT_NULL(pSecDmnGrp, args, ME, "NULL");
-    char startArgs[256] = {0};
+    char startArgs[512] = {0};
     //set default start args
     swl_str_copy(startArgs, sizeof(startArgs), HOSTAPD_ARGS_FORMAT);
     wld_secDmn_t* grpMembers[wld_secDmnGrp_getMembersCount(pSecDmnGrp) + 1];
@@ -553,6 +553,13 @@ static char* s_getGlobHapdArgsCb(wld_secDmnGrp_t* pSecDmnGrp, void* userData _UN
             grpMembers[nGrpMembers++] = pSecDmn;
         }
     }
+    // Append custom arguments from daemon management
+    const wld_dmnMgt_dmnCtx_t* pDmnCtx = wld_dmnMgt_getDmnCtx("hostapd");
+    if((pDmnCtx != NULL) && (pDmnCtx->exec.customArguments != NULL) && (!swl_str_isEmpty(pDmnCtx->exec.customArguments))) {
+        SAH_TRACEZ_INFO(ME, "Appending custom arguments for hostapd:'%s'", pDmnCtx->exec.customArguments);
+        swl_strlst_cat(startArgs, sizeof(startArgs), " ", pDmnCtx->exec.customArguments);
+    }
+
     /*
      * sort grp member with their relative obj instance index
      * following the datamodel order, which is also the fsm order
@@ -562,6 +569,7 @@ static char* s_getGlobHapdArgsCb(wld_secDmnGrp_t* pSecDmnGrp, void* userData _UN
         //concat all radio ifaces conf files
         swl_strlst_cat(startArgs, sizeof(startArgs), " ", grpMembers[i]->cfgFile);
     }
+
     swl_str_copyMalloc(&args, startArgs);
     return args;
 }
@@ -687,4 +695,69 @@ swl_rc_ne wifiGen_hapd_getConfiguredCountryCode(T_Radio* pRad, char* country, si
     ASSERTS_NOT_NULL(country, SWL_RC_INVALID_PARAM, ME, "NULL");
     ASSERTS_TRUE(countrySize > 0, SWL_RC_INVALID_PARAM, ME, "NULL");
     return wld_rad_hostapd_getCfgParamStr(pRad, "country_code", country, countrySize);
+}
+
+// Function to restart all hostapd instances when CustomArguments change
+swl_rc_ne wifiGen_hapd_restartAllInstances(vendor_t* pVdr, wld_dmnMgt_dmnExecSettings_t* pCfg) {
+    ASSERT_NOT_NULL(pVdr, SWL_RC_INVALID_PARAM, ME, "NULL");
+    T_Radio* pRad = NULL;
+    int radioCount = 0;
+    wld_for_eachRad(pRad) {
+        if(pRad->vendor == pVdr) {
+            radioCount++;
+            SAH_TRACEZ_INFO(ME, "Processing radio %d: %s", radioCount, pRad->Name);
+            if(pRad->hostapd != NULL) {
+                // Check if hostapd is running
+                if(wld_secDmn_isRunning(pRad->hostapd)) {
+                    SAH_TRACEZ_INFO(ME, "Hostapd is running for radio %s, stopping it first", pRad->Name);
+                    s_stopHapdCb(pRad->hostapd, pRad);
+                    // Wait a bit for graceful shutdown
+                    usleep(100000); // 100ms
+                    // Force kill if still running
+                    if(wld_secDmn_isRunning(pRad->hostapd)) {
+                        SAH_TRACEZ_WARNING(ME, "Force killing hostapd for radio %s after first attempted failed", pRad->Name);
+                        s_stopHapdCb(pRad->hostapd, pRad);
+                        usleep(50000); // 50ms
+                    }
+                    // Update arguments with new custom arguments before restart
+                    if((pCfg != NULL) && (pCfg->customArguments != NULL) && (!swl_str_isEmpty(pCfg->customArguments))) {
+                        SAH_TRACEZ_INFO(ME, "Updating hostapd arguments for radio %s with: '%s'", pRad->Name, pCfg->customArguments);
+                        // Store the custom arguments for this daemon instance
+                        wifiGen_hapd_storeCustomArgs(pRad->hostapd, pCfg->customArguments);
+                    }
+                }
+            }
+        }
+    }
+    pRad = NULL;
+    wld_for_eachRad(pRad) {
+        if(pRad->vendor == pVdr) {
+            s_onStartHapdCb(pRad->hostapd, pRad);
+        }
+    }
+    return SWL_RC_OK;
+}
+
+// Function to store custom arguments for hostapd daemon
+swl_rc_ne wifiGen_hapd_storeCustomArgs(wld_secDmn_t* pSecDmn, const char* customArgs) {
+    ASSERT_NOT_NULL(pSecDmn, SWL_RC_INVALID_PARAM, ME, "NULL");
+    ASSERT_NOT_NULL(customArgs, SWL_RC_INVALID_PARAM, ME, "NULL");
+
+    SAH_TRACEZ_INFO(ME, "Storing custom arguments for hostapd: '%s'", customArgs);
+
+    // Store custom arguments in the daemon process context
+    if(pSecDmn->dmnProcess != NULL) {
+        // Free existing custom arguments if any
+        if(pSecDmn->dmnProcess->args != NULL) {
+            free(pSecDmn->dmnProcess->args);
+        }
+
+        // Store new custom arguments
+        pSecDmn->dmnProcess->args = strdup(customArgs);
+        pSecDmn->dmnProcess->argLen = strlen(customArgs);
+
+        SAH_TRACEZ_INFO(ME, "Custom arguments stored successfully for hostapd");
+    }
+
+    return SWL_RC_OK;
 }
