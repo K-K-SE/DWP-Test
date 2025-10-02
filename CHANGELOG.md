@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.32.0 - 2025-10-02(11:16:57 +0000)
+
+### Other
+
+- Add BSS load element support
+
 ## Release sah-next_v7.31.1 - 2025-10-02(07:53:24 +0000)
 
 ### Other
