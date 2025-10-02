@@ -66,6 +66,7 @@
 #include "wld/wld.h"
 
 #define HOSTAPD_CMD "hostapd"
+#define WPA_SUPPLICANT_CMD "wpa_supplicant"
 
 swl_rc_ne wifiGen_hapd_init(T_Radio* pRad);
 swl_rc_ne wifiGen_hapd_initVAP(T_AccessPoint* pAP);
@@ -89,5 +90,6 @@ void wifiGen_hapd_enableVapWpaCtrlIface(T_AccessPoint* pAP);
 bool wifiGen_hapd_parseSockName(const char* sockName, char* linkName, size_t linkNameSize, int32_t* pLinkId);
 T_AccessPoint* wifiGen_hapd_fetchSockApLink(T_AccessPoint* pAPMld, const char* sockName);
 swl_rc_ne wifiGen_hapd_getConfiguredCountryCode(T_Radio* pRad, char* country, size_t countrySize);
-
+swl_rc_ne wifiGen_hapd_restartAllInstances(vendor_t* pVdr, wld_dmnMgt_dmnExecSettings_t* pCfg);
+swl_rc_ne wifiGen_hapd_storeCustomArgs(wld_secDmn_t* pSecDmn, const char* customArgs);
 #endif /* INCLUDE_PRIV_PLUGIN_WIFIGEN_HAPD_H_ */

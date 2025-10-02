@@ -75,6 +75,7 @@ typedef struct {
 
 typedef struct {
     swl_trl_e useGlobalInstance;              //use global daemon: 0:Off, 1:On, 2:auto ie enabled when required
+    char* customArguments;
 } wld_dmnMgt_dmnExecSettings_t;
 
 typedef struct {

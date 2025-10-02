@@ -79,6 +79,7 @@ static void s_addDmnInst_oaf(void* priv _UNUSED, amxd_object_t* object, const am
         return;
     }
     pDmnCtx->name = name;
+    pDmnCtx->exec.customArguments = strdup("");  //Initialize CustomArguments to empty string
     object->priv = pDmnCtx;
     pDmnCtx->object = object;
     SAH_TRACEZ_OUT(ME);
@@ -110,6 +111,7 @@ amxd_status_t _wld_dmnMgt_delDaemonEntry_odf(amxd_object_t* object,
         object->priv = NULL;
         pDmnCtx->object = NULL;
         W_SWL_FREE(pDmnCtx->name);
+        W_SWL_FREE(pDmnCtx->exec.customArguments);
         free(pDmnCtx);
     }
 
@@ -137,6 +139,19 @@ static void s_setDmnExecSettings_ocf(void* priv _UNUSED, amxd_object_t* object, 
                 continue;
             }
             pDmnCtx->exec.useGlobalInstance = valTrl;
+        } else if(swl_str_matches(pname, "CustomArguments")) {
+            valStr = amxc_var_dyncast(cstring_t, newValue);
+            if(valStr == NULL) {
+                valStr = strdup("");
+            }
+            // Check if CustomArguments changed
+            if((pDmnCtx->exec.customArguments == NULL) || (!swl_str_matches(pDmnCtx->exec.customArguments, valStr))) {
+                W_SWL_FREE(pDmnCtx->exec.customArguments);
+                pDmnCtx->exec.customArguments = strdup(valStr);
+                SAH_TRACEZ_INFO(ME, "CustomArguments changed for %s:'%s'- will restart daemon", pDmnCtx->name, valStr);
+                // Mark that we need to restart the daemon
+                needSync = true;
+            }
         } else {
             continue;
         }
