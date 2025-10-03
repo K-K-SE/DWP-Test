@@ -63,12 +63,15 @@
 #include "wld/wld_radio.h"
 #include "wld/wld_wpaSupp_cfgFile.h"
 #include "wifiGen_hapd.h"
+#include "wifiGen_wpaSupp.h"
+#include "wifiGen_fsm.h"
+#include "wld/wld_util.h"
 
 #define ME "genWsup"
 #define WPASUPP_CONF_FILE_PATH_FORMAT "/tmp/%s_wpa_supplicant.conf"
 #define WPASUPP_CMD "wpa_supplicant"
-#define WPASUPP_ARGS_FORMAT_EXT "-ddK -b%s -i%s -Dnl80211 -c%s"
-#define WPASUPP_ARGS_FORMAT "-ddK -i%s -Dnl80211 -c%s"
+#define WPASUPP_ARGS_FORMAT_EXT "%s -b%s -i%s -Dnl80211 -c%s"
+#define WPASUPP_ARGS_FORMAT "%s -i%s -Dnl80211 -c%s"
 #define WPASUPP_CTRL_IFACE_DIR "/var/run/wpa_supplicant"
 
 swl_rc_ne s_writeWpaSupArgsToBuf(char* args, size_t argsSize, char* confFilePath, size_t confFilePathSize, T_EndPoint* pEP) {
@@ -84,12 +87,14 @@ swl_rc_ne s_writeWpaSupArgsToBuf(char* args, size_t argsSize, char* confFilePath
     }
 
     swl_str_copy(args, argsSize, "\0");
+    const wld_dmnMgt_dmnCtx_t* pDmnCtx = wld_dmnMgt_getDmnCtx("wpa_supplicant");
     if(!swl_str_isEmpty(pEP->bridgeName)) {
-        ret = swl_str_catFormat(args, argsSize, WPASUPP_ARGS_FORMAT_EXT, pEP->bridgeName, pEP->Name, cfgPath);
+        ret = swl_str_catFormat(args, argsSize, WPASUPP_ARGS_FORMAT_EXT, pDmnCtx->exec.customArguments, pEP->bridgeName, pEP->Name, cfgPath);
     } else {
-        ret = swl_str_catFormat(args, argsSize, WPASUPP_ARGS_FORMAT, pEP->Name, cfgPath);
+        ret = swl_str_catFormat(args, argsSize, WPASUPP_ARGS_FORMAT, pDmnCtx->exec.customArguments, pEP->Name, cfgPath);
     }
     ASSERTI_TRUE(ret, SWL_RC_ERROR, ME, "%s: writing wpaArgs error", pEP->Name);
+
     return SWL_RC_OK;
 }
 swl_rc_ne wifiGen_wpaSupp_init(T_EndPoint* pEP) {
@@ -148,3 +153,35 @@ bool wifiGen_wpaSupp_isRunning(T_EndPoint* pEP) {
     return ((pEP != NULL) && (wld_secDmn_isRunning(pEP->wpaSupp)));
 }
 
+// Function to restart all wpa_supplicant instances when CustomArguments change
+swl_rc_ne wifiGen_wpaSupp_restartAllInstances(vendor_t* pVdr) {
+    ASSERT_NOT_NULL(pVdr, SWL_RC_INVALID_PARAM, ME, "NULL");
+
+    T_Radio* pRad = NULL;
+    int radioCount = 0;
+    int endpointCount = 0;
+    wld_for_eachRad(pRad) {
+        radioCount++;
+        SAH_TRACEZ_INFO(ME, "Processing radio %d: %s", radioCount, pRad->Name);
+        T_EndPoint* pEP = NULL;
+        wld_rad_forEachEp(pEP, pRad) {
+            endpointCount++;
+            SAH_TRACEZ_INFO(ME, "Processing endpoint %d: %s", endpointCount, pEP->Name);
+            if(pEP->wpaSupp != NULL) {
+                char startArgs[128] = {0};
+                swl_rc_ne rc = s_writeWpaSupArgsToBuf(startArgs, sizeof(startArgs), NULL, 0, pEP);
+                if(rc >= SWL_RC_OK) {
+                    wld_secDmn_setArgs(pEP->wpaSupp, startArgs);
+                    // Check if wpa_supplicant is running
+                    if(wld_secDmn_isRunning(pEP->wpaSupp)) {
+                        SAH_TRACEZ_INFO(ME, "Wpa_supplicant is running for endpoint %s, restarting it", pEP->Name);
+                        wld_secDmn_restart(pEP->wpaSupp);
+                    }
+                }
+            } else {
+                SAH_TRACEZ_INFO(ME, "Endpoint %s has NO wpa_supplicant instance", pEP->Name);
+            }
+        }
+    }
+    return SWL_RC_OK;
+}
