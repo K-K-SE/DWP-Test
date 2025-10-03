@@ -327,6 +327,17 @@
 					on action validate call check_enum ["Off","On","Auto"];
 					default "Off";
 				}
+				
+				/*
+				*Custom startup arguments for daemon processes
+                                * These arguments are appended to the default arguments built by the daemon manager
+                                * Useful for debugging purposes (e.g., -ddd -s for hostapd)
+                                * Changing this parameter will restart the corresponding daemon process
+				*/
+				%persistent string CustomArguments {
+                                        default "-s";
+                                        userflags %upc;
+                                }
 			}
 		}
 	}

@@ -77,6 +77,11 @@
 #include "wld_hostapd_ap_api.h"
 #include "wld_wpaCtrl_events.h"
 #include "wld_wpaCtrl_api.h"
+#include "Plugin/wifiGen_hapd.h"
+#include "../testHelper/wld_th_mockVendor.h"
+#include "../testHelper/wld_th_dm.h"
+
+static wld_th_dm_t dm;
 
 static void test_wld_ap_hostapd_getParamAction(void** state) {
     (void) state;
@@ -319,13 +324,23 @@ static void test_detectKeywordsSupport(void** state) {
     assert_int_equal(nMatch, nIncKws);
 }
 
+static void test_wifiGen_hapd_restartAllInstances(void** state) {
+    (void) state;
+    vendor_t* pVdr = wld_th_mockVendor_vendor(dm.mockVendor);
+    assert_non_null(pVdr);
+    int ret = wifiGen_hapd_restartAllInstances(pVdr);
+    assert_int_equal(SWL_RC_OK, ret);
+}
+
 static int s_setupSuite(void** state) {
     (void) state;
+    assert_true(wld_th_dm_init(&dm));
     return 0;
 }
 
 static int s_teardownSuite(void** state) {
     (void) state;
+    wld_th_dm_destroy(&dm);
     return 0;
 }
 
@@ -344,6 +359,7 @@ int main(int argc _UNUSED, char* argv[] _UNUSED) {
         cmocka_unit_test(test_wld_parse_wpactrl_event),
         cmocka_unit_test(test_wld_fetch_wpactrl_event),
         cmocka_unit_test_setup_teardown(test_detectKeywordsSupport, s_test_detectKeywordsSupport_setup, s_test_detectKeywordsSupport_teardown),
+        cmocka_unit_test(test_wifiGen_hapd_restartAllInstances),
     };
     int rc = cmocka_run_group_tests(tests, s_setupSuite, s_teardownSuite);
     sahTraceClose();

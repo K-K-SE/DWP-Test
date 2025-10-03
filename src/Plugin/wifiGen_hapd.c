@@ -307,8 +307,9 @@ static char* s_getHapdArgsCb(wld_secDmn_t* pSecDmn, void* userdata _UNUSED) {
     char* args = NULL;
     ASSERT_NOT_NULL(pSecDmn, args, ME, "NULL");
     char startArgs[256] = {0};
-    //set default start args
-    swl_str_copy(startArgs, sizeof(startArgs), HOSTAPD_ARGS_FORMAT);
+    //set custom args
+    const wld_dmnMgt_dmnCtx_t* pDmnCtx = wld_dmnMgt_getDmnCtx("hostapd");
+    swl_str_copy(startArgs, sizeof(startArgs), pDmnCtx->exec.customArguments);
     if(!swl_str_isEmpty(pSecDmn->cfgFile)) {
         swl_strlst_cat(startArgs, sizeof(startArgs), " ", pSecDmn->cfgFile);
     }
@@ -587,8 +588,6 @@ static char* s_getGlobHapdArgsCb(wld_secDmnGrp_t* pSecDmnGrp, void* userData _UN
     char* args = NULL;
     ASSERT_NOT_NULL(pSecDmnGrp, args, ME, "NULL");
     char startArgs[256] = {0};
-    //set default start args
-    swl_str_copy(startArgs, sizeof(startArgs), HOSTAPD_ARGS_FORMAT);
     wld_secDmn_t* grpMembers[wld_secDmnGrp_getMembersCount(pSecDmnGrp) + 1];
     uint32_t nGrpMembers = 0;
     for(uint32_t i = 0; i < wld_secDmnGrp_getMembersCount(pSecDmnGrp); i++) {
@@ -597,6 +596,13 @@ static char* s_getGlobHapdArgsCb(wld_secDmnGrp_t* pSecDmnGrp, void* userData _UN
             grpMembers[nGrpMembers++] = pSecDmn;
         }
     }
+    // Append custom arguments from daemon management
+    const wld_dmnMgt_dmnCtx_t* pDmnCtx = wld_dmnMgt_getDmnCtx("hostapd");
+    if((pDmnCtx != NULL) && (pDmnCtx->exec.customArguments != NULL) && (!swl_str_isEmpty(pDmnCtx->exec.customArguments))) {
+        SAH_TRACEZ_INFO(ME, "Appending custom arguments for hostapd:'%s'", pDmnCtx->exec.customArguments);
+        swl_strlst_cat(startArgs, sizeof(startArgs), " ", pDmnCtx->exec.customArguments);
+    }
+
     /*
      * sort grp member with their relative obj instance index
      * following the datamodel order, which is also the fsm order
@@ -650,12 +656,13 @@ static swl_rc_ne s_initGlobalHapdGrp(vendor_t* pVdr, bool forceGlob) {
     ASSERTS_NOT_NULL(pVdr, SWL_RC_INVALID_PARAM, ME, "NULL");
     wld_dmnMgt_dmnExecInfo_t* gHapd = pVdr->globalHostapd;
     ASSERT_NOT_NULL(gHapd, SWL_RC_INVALID_PARAM, ME, "No glob hapd ctx");
+    const wld_dmnMgt_dmnCtx_t* pDmnCtx = wld_dmnMgt_getDmnCtx("hostapd");
     if((gHapd->globalDmnSupported == SWL_TRL_TRUE) || forceGlob) {
         if(gHapd->pGlobalDmnGrp == NULL) {
             SAH_TRACEZ_INFO(ME, "%s: initialize glob hostapd", pVdr->name);
             char grpName[128] = {0};
             swl_str_catFormat(grpName, sizeof(grpName), "%s-%s", HOSTAPD_CMD, pVdr->name);
-            rc = wld_secDmnGrp_init(&gHapd->pGlobalDmnGrp, HOSTAPD_CMD, HOSTAPD_ARGS_FORMAT, grpName);
+	    rc = wld_secDmnGrp_init(&gHapd->pGlobalDmnGrp, HOSTAPD_CMD, pDmnCtx->exec.customArguments, grpName);
             wld_secDmnGrp_setEvtHandlers(gHapd->pGlobalDmnGrp, &sGHapdEvtCbs, pVdr);
         }
     } else if(gHapd->pGlobalDmnGrp != NULL) {
@@ -731,4 +738,39 @@ swl_rc_ne wifiGen_hapd_getConfiguredCountryCode(T_Radio* pRad, char* country, si
     ASSERTS_NOT_NULL(country, SWL_RC_INVALID_PARAM, ME, "NULL");
     ASSERTS_TRUE(countrySize > 0, SWL_RC_INVALID_PARAM, ME, "NULL");
     return wld_rad_hostapd_getCfgParamStr(pRad, "country_code", country, countrySize);
+}
+
+// Function to restart all hostapd instances when CustomArguments change
+swl_rc_ne wifiGen_hapd_restartAllInstances(vendor_t* pVdr) {
+    ASSERT_NOT_NULL(pVdr, SWL_RC_INVALID_PARAM, ME, "NULL");
+    T_Radio* pRad = NULL;
+    int radioCount = 0;
+    wld_for_eachRad(pRad) {
+        if(pRad->vendor == pVdr) {
+            radioCount++;
+            SAH_TRACEZ_INFO(ME, "Processing radio %d: %s", radioCount, pRad->Name);
+            if(pRad->hostapd != NULL) {
+                // Check if hostapd is running
+                if(wld_secDmn_isRunning(pRad->hostapd)) {
+                    SAH_TRACEZ_INFO(ME, "Hostapd is running for radio %s, stopping it first", pRad->Name);
+                    s_stopHapdCb(pRad->hostapd, pRad);
+                    // Wait a bit for graceful shutdown
+                    usleep(100000); // 100ms
+                    // Force kill if still running
+                    if(wld_secDmn_isRunning(pRad->hostapd)) {
+                        SAH_TRACEZ_WARNING(ME, "Force killing hostapd for radio %s after first attempted failed", pRad->Name);
+                        s_stopHapdCb(pRad->hostapd, pRad);
+                        usleep(50000); // 50ms
+                    }
+                }
+            }
+        }
+    }
+    pRad = NULL;
+    wld_for_eachRad(pRad) {
+        if(pRad->vendor == pVdr) {
+            s_onStartHapdCb(pRad->hostapd, pRad);
+        }
+    }
+    return SWL_RC_OK;
 }
