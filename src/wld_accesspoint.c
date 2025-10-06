@@ -2122,7 +2122,6 @@ amxd_status_t _kickStation(amxd_object_t* obj_AP,
     return amxd_status_unknown_error;
 }
 
-
 // This function will kick a STA with given MAC from the VAP interface.
 amxd_status_t _kickStationReason(amxd_object_t* obj_AP,
                                  amxd_function_t* func _UNUSED,
@@ -2136,7 +2135,7 @@ amxd_status_t _kickStationReason(amxd_object_t* obj_AP,
 
     SAH_TRACEZ_IN(ME);
     /* Check our input data */
-    pAP = obj_AP->priv;
+    pAP = wld_ap_fromObj(obj_AP);
 
     if(pAP && debugIsVapPointer(pAP)) {
         if(macStr != NULL) {
@@ -2150,6 +2149,28 @@ amxd_status_t _kickStationReason(amxd_object_t* obj_AP,
     return amxd_status_unknown_error;
 }
 
+amxd_status_t _kickKnownStations(amxd_object_t* obj_AP,
+                                 amxd_function_t* func _UNUSED,
+                                 amxc_var_t* args,
+                                 amxc_var_t* ret _UNUSED) {
+    amxc_var_t* var = amxc_var_get_key(args, "reason", AMXC_VAR_FLAG_DEFAULT);
+    int32_t reason = (var == NULL) ? -1 : amxc_var_dyncast(int32_t, var);
+
+    SAH_TRACEZ_IN(ME);
+    T_AccessPoint* pAP = wld_ap_fromObj(obj_AP);
+    ASSERT_NOT_NULL(pAP, amxd_status_unknown_error, ME, "AccessPoint not found");
+    ASSERTS_TRUE(pAP->ActiveAssociatedDeviceNumberOfEntries > 0, amxd_status_ok, ME, "%s: AP has not active stations", pAP->alias);
+    for(int i = 0; i < pAP->AssociatedDeviceNumberOfEntries; i++) {
+        T_AssociatedDevice* pAD = pAP->AssociatedDevice[i];
+        swl_macChar_t staMacStr;
+        if(pAD && pAD->Active && swl_mac_binToChar(&staMacStr, (swl_macBin_t*) pAD->MACAddress)) {
+            s_kickSta(pAP, staMacStr.cMac, reason);
+        }
+    }
+    SAH_TRACEZ_OUT(ME);
+    return amxd_status_ok;
+}
+
 // This function will cleanup a STA with given MAC from the VAP interface.
 amxd_status_t _cleanStation(amxd_object_t* obj_AP,
                             amxd_function_t* func _UNUSED,
@@ -2157,7 +2178,7 @@ amxd_status_t _cleanStation(amxd_object_t* obj_AP,
                             amxc_var_t* ret _UNUSED) {
 
     ASSERT_NOT_NULL(obj_AP, amxd_status_unknown_error, ME, "NULL");
-    T_AccessPoint* pAP = obj_AP->priv;
+    T_AccessPoint* pAP = wld_ap_fromObj(obj_AP);
     ASSERT_NOT_NULL(pAP, amxd_status_unknown_error, ME, "NULL");
     ASSERT_TRUE(debugIsVapPointer(pAP), amxd_status_unknown_error, ME, "NULL");
     const char* macStr = GET_CHAR(args, "macaddress");

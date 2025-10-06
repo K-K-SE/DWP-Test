@@ -121,9 +121,17 @@ define rrm_t{
 		/**
 		 * <b>kickStationReason</b>
 		 * @param macaddress (format xx:xx:xx:xx:xx:xx)
+		 * @param reason the reason code to be used when sending deauthentication frame.
 		 * <p> Disassociation of a station with given MAC address with given reason code </p>
 		*/
 		bool kickStationReason(%in string macaddress, %in int32 reason);
+
+		/**
+		 * <b>kickKnownStations</b>
+		 * @param reason the reason code to be used when sending deauthentication frame.
+		 * <p> Disassociation all known stations with given reason code </p>
+		*/
+		bool kickKnownStations(%in int32 reason);
 
 		/**
 		 * <b>cleanStation</b>
