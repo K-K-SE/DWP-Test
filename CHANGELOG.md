@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.32.1 - 2025-10-06(15:18:49 +0000)
+
+### Other
+
+- - Fix Operating Class in 802.11k Beacon Request frames
+
 ## Release sah-next_v7.32.0 - 2025-10-02(11:16:57 +0000)
 
 ### Other
