@@ -73,6 +73,7 @@
                 parameter RetryLimit = 7;
                 parameter HeCapsEnabled = "DL_OFDMA,UL_OFDMA,DL_MUMIMO";
                 parameter TargetWakeTimeEnable = 1;
+                parameter PowerType = "indoor";
                 object RadCaps {
                     parameter Enabled = "DFS_AHEAD DELAY_COMMIT";
                 }

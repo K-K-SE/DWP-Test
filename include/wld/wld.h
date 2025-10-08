@@ -1496,6 +1496,7 @@ struct WLD_RADIO {
     uint64_t wDevId;                    /* nl80211 wireless device id */
     int ref_index;                      /* Radio index number (0=wifi0,1=wifi1,...) */
     bool isReady;                       /* Radio is ready for config and management (i.e. caps have been filled in, struct init done) */
+    swl_radpwr_e PowerType;
     swl_freqBandExt_m supportedFrequencyBands;
     swl_freqBandExt_e operatingFrequencyBand;
 

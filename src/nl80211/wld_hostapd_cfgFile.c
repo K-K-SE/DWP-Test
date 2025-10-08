@@ -504,8 +504,8 @@ void wld_hostapd_cfgFile_setRadioConfig(T_Radio* pRad, swl_mapChar_t* radConfigM
             /*
              *  Set default 6GHz power type to 0 - Indoor AP (required for FCC)
              */
-            SAH_TRACEZ_INFO(ME, "%s: Adding 6GHz regulatory power type to 0", pRad->Name);
-            swl_mapCharFmt_addValInt32(radConfigMap, "he_6ghz_reg_pwr_type", 0);
+            SAH_TRACEZ_INFO(ME, "%s: Adding 6GHz regulatory power type to %d", pRad->Name, pRad->PowerType);
+            swl_mapCharFmt_addValInt32(radConfigMap, "he_6ghz_reg_pwr_type", pRad->PowerType);
         }
     }
     if(SWL_BIT_IS_SET(pRad->supportedStandards, SWL_RADSTD_BE)) {

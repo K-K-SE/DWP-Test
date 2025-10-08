@@ -799,6 +799,23 @@ define probelist_t{
 		 */
 		%read-only string FirmwareVersion;
 
+                /**
+                 * Specifies the 6 GHz Access Point type.
+                 * Valid values indicate regulatory or operational power modes, such as:
+                 * <ul>
+                 * <li>indoor</li>
+                 * <li>standardPower</li>
+                 * <li>veryLowPower</li>
+                 * <li>indoorEnabled</li>
+                 * <li>indoorStandard</li>
+                 * <li>""</li>
+                 * </ul>
+                 */
+                %persistent string PowerType {
+                        on action validate call check_enum ["indoor","standardPower","veryLowPower","indoorEnabled","indoorStandard",""];
+                        on action validate call wld_rad_validatePowerType_pvf;
+                }
+
 		 /**
 		 * Comma-separated list of strings. These are the valid writable values for OperatingChannelBandwidth.
 		 * Each list item is an enumeration of: Each list item is an enumeration of:
