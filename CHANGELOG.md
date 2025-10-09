@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.34.1 - 2025-10-09(08:18:34 +0000)
+
+### Other
+
+- Add WPA3 support in WPS increase security mode
+
 ## Release sah-next_v7.34.0 - 2025-10-09(06:34:22 +0000)
 
 ### Other
