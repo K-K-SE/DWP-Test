@@ -438,11 +438,19 @@ static void s_setChannelspec(void* priv _UNUSED, amxd_object_t* object, const am
     }
     swl_radBw_e radBw = swl_conv_charToEnum(GETP_CHAR(newParamValues, "OperatingChannelBandwidth"), swl_radBw_str, SWL_RAD_BW_MAX, pR->operatingChannelBandwidth);
     wld_rad_bwSelectMode_e autoBwSelectMode = swl_conv_charToEnum(GETP_CHAR(newParamValues, "AutoBandwidthSelectMode"), wld_rad_autoBwSelectMode_str, BW_SELECT_MODE_MAX, pR->autoBwSelectMode);
+    swl_radBw_m appRadBws = wld_chanmgt_getApplicableRadBwMask(pR);
+    if(!appRadBws) {
+        appRadBws = pR->applicableChannelBandwidths;
+    }
+    char curAppRadBwsStr[128] = {0};
+    swl_conv_maskToChar(curAppRadBwsStr, sizeof(curAppRadBwsStr), pR->applicableChannelBandwidths, swl_radBw_str, SWL_RAD_BW_MAX);
+    char newAppRadBwsStr[128] = {0};
+    swl_conv_maskToChar(newAppRadBwsStr, sizeof(newAppRadBwsStr), appRadBws, swl_radBw_str, SWL_RAD_BW_MAX);
 
-    SAH_TRACEZ_INFO(ME, "%s: CFG(chan:%d,bw:%s,bwSelectMode:%s) Oper(chan:%d,bw:%s,bwSelectMode:%s) TGT(chan:%d,bw:%s) RUN(chan:%d,bw:%s)",
+    SAH_TRACEZ_INFO(ME, "%s: CFG(chan:%d,bw:%s,bwSelectMode:%s,appRbws:(%s)) Oper(chan:%d,bw:%s,bwSelectMode:%s,appRbws:(%s)) TGT(chan:%d,bw:%s) RUN(chan:%d,bw:%s)",
                     pR->Name,
-                    channel, swl_radBw_str[radBw], wld_rad_autoBwSelectMode_str[autoBwSelectMode],
-                    pR->channel, swl_radBw_str[pR->operatingChannelBandwidth], wld_rad_autoBwSelectMode_str[pR->autoBwSelectMode],
+                    channel, swl_radBw_str[radBw], wld_rad_autoBwSelectMode_str[autoBwSelectMode], newAppRadBwsStr,
+                    pR->channel, swl_radBw_str[pR->operatingChannelBandwidth], wld_rad_autoBwSelectMode_str[pR->autoBwSelectMode], curAppRadBwsStr,
                     wld_chanmgt_getTgtChannel(pR), swl_radBw_str[swl_chanspec_toRadBw(&pR->targetChanspec.chanspec)],
                     wld_chanmgt_getCurChannel(pR), swl_radBw_str[pR->runningChannelBandwidth]);
 
@@ -451,9 +459,10 @@ static void s_setChannelspec(void* priv _UNUSED, amxd_object_t* object, const am
         (((radBw != SWL_RAD_BW_AUTO) && (radBw == pR->runningChannelBandwidth)) ||
          ((radBw == SWL_RAD_BW_AUTO) && (swl_chanspec_toRadBw(&pR->targetChanspec.chanspec) == pR->runningChannelBandwidth)))) &&
        (autoBwSelectMode == pR->autoBwSelectMode) &&
+       (appRadBws == pR->applicableChannelBandwidths) &&
        (!swl_typeChanspec_equals(wld_chanmgt_getTgtChspec(pR), (swl_chanspec_t) SWL_CHANSPEC_EMPTY))) {
-        SAH_TRACEZ_INFO(ME, "%s: Same channel %d, bandwidth %s and bwSelectMode %s, not updating",
-                        pR->Name, channel, swl_radBw_str[radBw], wld_rad_autoBwSelectMode_str[autoBwSelectMode]);
+        SAH_TRACEZ_INFO(ME, "%s: Same channel %d, bandwidth %s, bwSelectMode %s and appRadBws(%s), not updating",
+                        pR->Name, channel, swl_radBw_str[radBw], wld_rad_autoBwSelectMode_str[autoBwSelectMode], curAppRadBwsStr);
         if(radBw != pR->operatingChannelBandwidth) {
             pR->operatingChannelBandwidth = radBw;
             pR->channelBandwidthChangeReason = CHAN_REASON_MANUAL;
@@ -495,6 +504,11 @@ static void s_setChannelspec(void* priv _UNUSED, amxd_object_t* object, const am
 
     if(radBw != pR->operatingChannelBandwidth) {
         pR->operatingChannelBandwidth = radBw;
+        pR->channelBandwidthChangeReason = CHAN_REASON_MANUAL;
+    }
+
+    if(appRadBws != pR->applicableChannelBandwidths) {
+        pR->applicableChannelBandwidths = appRadBws;
         pR->channelBandwidthChangeReason = CHAN_REASON_MANUAL;
     }
 
@@ -2049,6 +2063,7 @@ void syncData_Radio2OBJ(amxd_object_t* object, T_Radio* pR, int set) {
         swl_conv_uint8ArrayToChar(TBuf, sizeof(TBuf), pR->possibleChannels, pR->nrPossibleChannels);
         amxd_trans_set_cstring_t(&trans, "PossibleChannels", TBuf);
         swl_conv_transParamSetMask(&trans, "SupportedOperatingChannelBandwidth", pR->supportedChannelBandwidth, swl_radBw_str, SWL_RAD_BW_MAX);
+        swl_conv_transParamSetMask(&trans, "ApplicableOperatingChannelBandwidths", pR->applicableChannelBandwidths, swl_radBw_str, SWL_RAD_BW_MAX);
         amxd_trans_set_int32_t(&trans, "AutoChannelSupported", pR->autoChannelSupported);
         amxd_trans_set_int32_t(&trans, "AutoChannelRefreshPeriod", pR->autoChannelRefreshPeriod);
         amxd_trans_set_cstring_t(&trans, "MaxChannelBandwidth", Rad_SupBW[pR->maxChannelBandwidth]);
@@ -2150,6 +2165,7 @@ void syncData_Radio2OBJ(amxd_object_t* object, T_Radio* pR, int set) {
         swl_radStd_fromCharAndValidate(&newStandard, newStandardStr, pR->operatingStandardsFormat, pR->supportedStandards, "syncData_Radio2OBJ");
         if(pR->operatingStandards != newStandard) {
             pR->pFA->mfn_wrad_supstd(pR, newStandard);
+            wld_chanmgt_updateApplicableRadBwMask(pR);
             commit = true;
         }
         free(newStandardStr);
@@ -4090,6 +4106,8 @@ void wld_rad_chan_update_model(T_Radio* pRad, amxd_trans_t* trans) {
     amxd_trans_set_cstring_t(targetTrans, "CurrentOperatingChannelBandwidth", swl_radBw_str[pRad->runningChannelBandwidth]);
     swl_conv_transParamSetMask(targetTrans, "SupportedOperatingChannelBandwidth", pRad->supportedChannelBandwidth,
                                swl_radBw_str, SWL_RAD_BW_MAX);
+    swl_conv_transParamSetMask(targetTrans, "ApplicableOperatingChannelBandwidths", pRad->applicableChannelBandwidths,
+                               swl_radBw_str, SWL_RAD_BW_MAX);
 
     amxd_trans_set_cstring_t(targetTrans, "ChannelChangeReason", g_wld_channelChangeReason_str[pRad->channelChangeReason]);
     amxd_trans_set_cstring_t(targetTrans, "ChannelBandwidthChangeReason", g_wld_channelChangeReason_str[pRad->channelBandwidthChangeReason]);
@@ -4119,11 +4137,22 @@ void _wld_rad_setOperatingClass(const char* const sig_name _UNUSED,
                                 void* const priv _UNUSED) {
     amxd_object_t* object = amxd_dm_signal_get_object(get_wld_plugin_dm(), data);
     ASSERTS_NOT_NULL(object, , ME, "NULL");
-    T_Radio* pRad = (T_Radio*) object->priv;
+    T_Radio* pRad = wld_rad_fromObj(object);
     ASSERTS_NOT_NULL(pRad, , ME, "NULL");
-    ASSERTS_NOT_NULL(pRad->pBus, , ME, "NULL");
     SAH_TRACEZ_INFO(ME, "received event dm:object-changed with OperatingChannelBandwidth or Channel");
     wld_rad_updateOperatingClass(pRad);
+}
+
+void _wld_rad_setApplicableRadBws(const char* const sig_name _UNUSED,
+                                  const amxc_var_t* const data,
+                                  void* const priv _UNUSED) {
+    amxd_object_t* object = amxd_dm_signal_get_object(get_wld_plugin_dm(), data);
+    ASSERTS_NOT_NULL(object, , ME, "NULL");
+    T_Radio* pRad = wld_rad_fromObj(object);
+    ASSERTS_NOT_NULL(pRad, , ME, "NULL");
+    const char* newAppRadBws = GETP_CHAR(data, "parameters.ApplicableOperatingChannelBandwidths.to");
+    SAH_TRACEZ_INFO(ME, "ApplicableOperatingChannelBandwidths changed to (%s)", newAppRadBws);
+    s_setChannelspec(NULL, pRad->pBus, NULL);
 }
 
 void _wld_rad_updatePossibleChannels_ocf(const char* const sig_name _UNUSED,
@@ -4838,7 +4867,7 @@ SWLA_DM_HDLRS(sRadioDmHdlrs,
 
 SWLA_DM_GRP_HDLRS(sRadioDmGrpHdlrs,
                   ARR(SWLA_DM_PARAMGRP_HDLR(wld_rad_handleOperStdsAndFormatNewValues, SWLA_DM_PARAMGRP("OperatingStandards", "OperatingStandardsFormat")),
-                      SWLA_DM_PARAMGRP_HDLR(s_setChannelspec, SWLA_DM_PARAMGRP("Channel", "OperatingChannelBandwidth", "AutoBandwidthSelectMode")),
+                      SWLA_DM_PARAMGRP_HDLR(s_setChannelspec, SWLA_DM_PARAMGRP("Channel", "OperatingChannelBandwidth", "AutoBandwidthSelectMode", "OperatingStandards")),
                       ));
 
 void _wld_radio_setConf_ocf(const char* const sig_name,

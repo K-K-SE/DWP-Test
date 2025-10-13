@@ -264,7 +264,7 @@ void wld_hostapd_cfgFile_setRadioConfig(T_Radio* pRad, swl_mapChar_t* radConfigM
      * hostapd: Enabling HE is mandatory to enable EHT mode
      * ref: https://git.w1.fi/cgit/hostap/commit/?id=8dcc2139ff8f9d767e46bc09276b55e33561cc35
      */
-    bool enableRad11ax = (wld_rad_checkEnabledRadStd(pRad, SWL_RADSTD_AX) || enableRad11be);
+    bool enableRad11ax = (wld_rad_checkEnabledRadStd(pRad, SWL_RADSTD_AX) || wld_rad_checkEnabledRadStd(pRad, SWL_RADSTD_BE));
     bool enableRad11n = wld_rad_checkEnabledRadStd(pRad, SWL_RADSTD_N);
     bool enableRad11ac = wld_rad_checkEnabledRadStd(pRad, SWL_RADSTD_AC);
 

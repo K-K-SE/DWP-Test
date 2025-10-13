@@ -172,6 +172,7 @@ static bool setup_internal_context_for_wpa3_cm(wld_th_dm_t* dm) {
         T_SSID* pSSID = band->vapPrivSSID;
 
         // Radio Internal Context
+        pRad->supportedStandards |= M_SWL_RADSTD_BE;
         pRad->operatingStandards |= M_SWL_RADSTD_BE;
 
         // AccessPoint internal context
