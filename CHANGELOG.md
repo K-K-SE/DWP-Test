@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.34.2 - 2025-10-16(09:48:53 +0000)
+
+### Other
+
+- fix bw 320MHz applied while 11be is disable
+
 ## Release sah-next_v7.34.1 - 2025-10-09(08:18:34 +0000)
 
 ### Other
