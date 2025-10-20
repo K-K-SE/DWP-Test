@@ -2519,6 +2519,8 @@ swl_rc_ne wld_util_copyScanInfoFromIEs(wld_scanResultSSID_t* pResult, swl_wirele
     pResult->operatingStandards = pWirelessDevIE->operatingStandards;
     pResult->secModeEnabled = pWirelessDevIE->secModeEnabled;
     pResult->WPS_ConfigMethodsEnabled = pWirelessDevIE->WPS_ConfigMethodsEnabled;
+    pResult->vendorCapabilities = pWirelessDevIE->vendorCapabilities;
+
     return SWL_RC_OK;
 }
 

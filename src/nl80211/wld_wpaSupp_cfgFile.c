@@ -113,11 +113,16 @@ static swl_rc_ne s_setWpaSuppGlobalConfig(T_EndPoint* pEP, wld_wpaSupp_config_t*
     swl_mapChar_add(global, "wps_cred_processing", "2");
 
     T_EndPointProfile* epProfile = pEP->currentProfile;
-    if((epProfile != NULL) &&
-       ((epProfile->secModeEnabled == SWL_SECURITY_APMODE_WPA2_WPA3_P) ||
-        (epProfile->secModeEnabled == SWL_SECURITY_APMODE_WPA3_P_TM) ||
-        (epProfile->secModeEnabled == SWL_SECURITY_APMODE_WPA3_P))) {
-        swl_mapChar_add(global, "sae_pwe", "2");
+    if(epProfile != NULL) {
+        if((epProfile->secModeEnabled == SWL_SECURITY_APMODE_WPA2_WPA3_P) ||
+           (epProfile->secModeEnabled == SWL_SECURITY_APMODE_WPA3_P_TM) ||
+           (epProfile->secModeEnabled == SWL_SECURITY_APMODE_WPA3_P) ||
+           (epProfile->secModeEnabled == SWL_SECURITY_APMODE_WPA3_P_CM)) {
+            swl_mapChar_add(global, "sae_pwe", "2");
+        }
+        if(epProfile->secModeEnabled == SWL_SECURITY_APMODE_WPA3_P_CM) {
+            swl_mapChar_add(global, "rsn_overriding", "1");
+        }
     }
 
     char freqListStr[320] = {'\0'};
@@ -204,7 +209,13 @@ static swl_rc_ne s_setWpaSuppNetworkConfig(T_EndPoint* pEP, wld_wpaSupp_config_t
 
     swl_security_mfpMode_e mfp = swl_security_getTargetMfpMode(epProfile->secModeEnabled, epProfile->mfpConfig);
 
-    switch(epProfile->secModeEnabled) {
+    swl_security_apMode_e secModeEnabled = epProfile->secModeEnabled;
+    if(secModeEnabled == SWL_SECURITY_APMODE_WPA3_P_CM) {
+        secModeEnabled = wld_rad_is_6ghz(pRad) ? SWL_SECURITY_APMODE_WPA3_P : SWL_SECURITY_APMODE_WPA3_P_TM;
+        mfp = wld_rad_is_6ghz(pRad) ? SWL_SECURITY_MFPMODE_REQUIRED : SWL_SECURITY_MFPMODE_OPTIONAL;
+    }
+
+    switch(secModeEnabled) {
     case SWL_SECURITY_APMODE_NONE:
     {
         swl_mapChar_add(network, "key_mgmt", "NONE");

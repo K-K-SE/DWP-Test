@@ -1201,6 +1201,7 @@ typedef struct wld_scanResultSSID {
     swl_80211_htCapInfo_m htCaps;
     swl_80211_vhtCapInfo_m vhtCaps;
     swl_80211_heCapInfo_m heCaps;
+    swl_staCapVendor_m vendorCapabilities;
     swl_operatingClass_t operClass; // global operating class
 
     bool dmUpdated;                 // This result has been updated in the DM

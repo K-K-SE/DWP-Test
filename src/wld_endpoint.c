@@ -613,6 +613,9 @@ static void s_setDefaults(T_EndPoint* pEP, const char* endpointname) {
             pEP->secModesSupported |= M_SWL_SECURITY_APMODE_WPA3_P_TM;
         }
     }
+    if(pEP->pFA->mfn_misc_has_support(pEP->pRadio, NULL, "MRSNO", 0)) {
+        pEP->secModesSupported |= M_SWL_SECURITY_APMODE_WPA3_P_CM;
+    }
     if(pEP->pFA->mfn_misc_has_support(pEP->pRadio, NULL, "OWE", 0)) {
         pEP->secModesSupported |= M_SWL_SECURITY_APMODE_OWE;
     }
