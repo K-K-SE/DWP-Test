@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.34.4 - 2025-10-21(16:04:57 +0000)
+
+### Other
+
+- Fix WiFi VAP Status/Enable Inconsistency After Reset or Upgrade
+
 ## Release sah-next_v7.34.3 - 2025-10-16(17:30:17 +0000)
 
 ### Other
