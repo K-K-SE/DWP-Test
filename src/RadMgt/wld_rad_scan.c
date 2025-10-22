@@ -61,6 +61,7 @@
 ****************************************************************************/
 
 #include "wld_common.h"
+#include <string.h>
 
 #define ME "wldScan"
 
@@ -73,6 +74,7 @@ typedef struct {
     amxc_llist_t completedRads; /* list of radios reporting scan results. */
     amxc_llist_t canceledRads;  /* list of radios having cancelled scan. */
     amxc_llist_t failedRads;    /* list of radios having failed to scan (busy, not ready...). */
+    amxc_var_t output_args;
 } neighboringWiFiDiagnosticInfo_t;
 
 /**
@@ -1533,63 +1535,95 @@ error:
 
 }
 
-
-static void s_addDiagSingleResultToMap(amxc_var_t* pResultListMap, T_Radio* pRad, wld_scanResultSSID_t* pSsid) {
+static void s_addDiagSingleResultToMap(amxc_var_t* pResultListMap, T_Radio* pRad, wld_scanResultSSID_t* pSsid, int index) {
     ASSERTS_NOT_NULL(pResultListMap, , ME, "NULL");
     ASSERTS_NOT_NULL(pSsid, , ME, "NULL");
 
-    amxc_var_t* resulMap = amxc_var_add(amxc_htable_t, pResultListMap, NULL);
-    ASSERTS_NOT_NULL(resulMap, , ME, "NULL");
+    char key[128];
 
-    // Set Elements
     swl_macChar_t bssidStr = SWL_MAC_CHAR_NEW();
     swl_mac_binToChar(&bssidStr, &pSsid->bssid);
+
     char* path = amxd_object_get_path(pRad->pBus, AMXD_OBJECT_INDEXED);
-    amxc_var_add_key(cstring_t, resulMap, "Radio", path);
+    snprintf(key, sizeof(key), "Result.%d.Radio", index);
+    amxc_var_add_key(cstring_t, pResultListMap, key, path);
     free(path);
+
     char* ssidStr = wld_ssid_to_string(pSsid->ssid, pSsid->ssidLen);
-    amxc_var_add_key(cstring_t, resulMap, "SSID", ssidStr);
+    snprintf(key, sizeof(key), "Result.%d.SSID", index);
+    amxc_var_add_key(cstring_t, pResultListMap, key, ssidStr);
     free(ssidStr);
-    amxc_var_add_key(cstring_t, resulMap, "BSSID", bssidStr.cMac);
-    amxc_var_add_key(uint32_t, resulMap, "Channel", pSsid->channel);
-    amxc_var_add_key(int32_t, resulMap, "SignalStrength", pSsid->rssi);
-    amxc_var_add_key(cstring_t, resulMap, "SecurityModeEnabled", swl_security_apModeToString(pSsid->secModeEnabled, SWL_SECURITY_APMODEFMT_ALTERNATE));
-    amxc_var_add_key(cstring_t, resulMap, "EncryptionMode", swl_security_encMode_str[swl_security_encModeEnumFromSecModeEnum(pSsid->secModeEnabled)]);
-    amxc_var_add_key(cstring_t, resulMap, "OperatingFrequencyBand", Rad_SupFreqBands[pRad->operatingFrequencyBand]);
+
+    snprintf(key, sizeof(key), "Result.%d.BSSID", index);
+    amxc_var_add_key(cstring_t, pResultListMap, key, bssidStr.cMac);
+
+    snprintf(key, sizeof(key), "Result.%d.Channel", index);
+    amxc_var_add_key(uint32_t, pResultListMap, key, pSsid->channel);
+
+    snprintf(key, sizeof(key), "Result.%d.SignalStrength", index);
+    amxc_var_add_key(int32_t, pResultListMap, key, pSsid->rssi);
+
+    snprintf(key, sizeof(key), "Result.%d.SecurityModeEnabled", index);
+    amxc_var_add_key(cstring_t, pResultListMap, key, swl_security_apModeToString(pSsid->secModeEnabled, SWL_SECURITY_APMODEFMT_ALTERNATE));
+
+    snprintf(key, sizeof(key), "Result.%d.EncryptionMode", index);
+    amxc_var_add_key(cstring_t, pResultListMap, key, swl_security_encMode_str[pSsid->encryptionMode]);
+
+    snprintf(key, sizeof(key), "Result.%d.OperatingFrequencyBand", index);
+    amxc_var_add_key(cstring_t, pResultListMap, key, Rad_SupFreqBands[pRad->operatingFrequencyBand]);
 
     char operatingStandardsChar[32] = "";
-    char supportedStandardsChar[32] = "";
+    char supportedStandardsChar[128] = "";
     swl_radStd_toChar(operatingStandardsChar, sizeof(operatingStandardsChar), pSsid->operatingStandards, SWL_RADSTD_FORMAT_STANDARD, 0);
-    swl_radStd_toChar(supportedStandardsChar, sizeof(supportedStandardsChar), pSsid->supportedStandards, SWL_RADSTD_FORMAT_STANDARD, 0);
-    amxc_var_add_key(cstring_t, resulMap, "OperatingStandards", operatingStandardsChar);
-    amxc_var_add_key(cstring_t, resulMap, "SupportedStandards", supportedStandardsChar);
+    swl_radStd_supportedStandardsToChar(supportedStandardsChar, sizeof(supportedStandardsChar), pRad->supportedStandards, pRad->operatingStandardsFormat);
+
+    snprintf(key, sizeof(key), "Result.%d.OperatingStandards", index);
+    amxc_var_add_key(cstring_t, pResultListMap, key, operatingStandardsChar);
+
+    snprintf(key, sizeof(key), "Result.%d.SupportedStandards", index);
+    amxc_var_add_key(cstring_t, pResultListMap, key, supportedStandardsChar);
 
     swl_chanspec_t chSpec = SWL_CHANSPEC_EMPTY;
-    swl_chanspec_fromFreqCtrlCentre(&chSpec, pRad->operatingFrequencyBand, pSsid->channel, pSsid->centreChannel);
-    amxc_var_add_key(cstring_t, resulMap, "OperatingChannelBandwidth", swl_radBw_str[swl_chanspec_toRadBw(&chSpec)]);
+    swl_chanspec_fromFreqCtrlCentre(&chSpec, pRad->operatingFrequencyBand,
+                                    pSsid->channel, pSsid->centreChannel);
 
-    amxc_var_add_key(int32_t, resulMap, "Noise", pSsid->noise);
-    amxc_var_add_key(uint32_t, resulMap, "BeaconPeriod", pSsid->beaconInterval);
-    amxc_var_add_key(uint32_t, resulMap, "DTIMPeriod", pSsid->dtimPeriod);
-    amxc_var_add_key(cstring_t, resulMap, "Mode", pSsid->adhoc ? "AdHoc" : "Infrastructure");
+    snprintf(key, sizeof(key), "Result.%d.OperatingChannelBandwidth", index);
+    amxc_var_add_key(cstring_t, pResultListMap, key,
+                     swl_radBw_str[swl_chanspec_toRadBw(&chSpec)]);
 
-    char basicRatesChar[64] = "";
-    swl_conv_maskToCharSep(basicRatesChar, sizeof(basicRatesChar), pSsid->basicDataTransferRates, swl_mcs_legacyStrList, SWL_MCS_LEGACY_LIST_SIZE, ',');
-    amxc_var_add_key(cstring_t, resulMap, "BasicDataTransferRates", basicRatesChar);
+    snprintf(key, sizeof(key), "Result.%d.Noise", index);
+    amxc_var_add_key(int32_t, pResultListMap, key, pSsid->noise);
 
-    char supportedRatesChar[64] = "";
-    swl_conv_maskToCharSep(supportedRatesChar, sizeof(supportedRatesChar), pSsid->supportedDataTransferRates, swl_mcs_legacyStrList, SWL_MCS_LEGACY_LIST_SIZE, ',');
-    amxc_var_add_key(cstring_t, resulMap, "SupportedDataTransferRates", supportedRatesChar);
+    snprintf(key, sizeof(key), "Result.%d.BeaconPeriod", index);
+    amxc_var_add_key(uint32_t, pResultListMap, key, pRad->beaconPeriod);
+
+    snprintf(key, sizeof(key), "Result.%d.DTIMPeriod", index);
+    amxc_var_add_key(uint32_t, pResultListMap, key, pRad->dtimPeriod);
+
+    snprintf(key, sizeof(key), "Result.%d.Mode", index);
+    amxc_var_add_key(cstring_t, pResultListMap, key,
+                     pSsid->adhoc ? "AdHoc" : "Infrastructure");
+
+    char basicDataTransmitRatesChar[64] = "";
+    swl_conv_maskToCharSep(basicDataTransmitRatesChar, sizeof(basicDataTransmitRatesChar), pSsid->basicDataTransferRates, swl_mcs_legacyStrList, SWL_MCS_LEGACY_LIST_SIZE, ',');
+    snprintf(key, sizeof(key), "Result.%d.BasicDataTransferRates", index);
+    amxc_var_add_key(cstring_t, pResultListMap, key, basicDataTransmitRatesChar);
+
+    char supportedDataTransmitRatesChar[64] = "";
+    swl_conv_maskToCharSep(supportedDataTransmitRatesChar, sizeof(supportedDataTransmitRatesChar), pRad->supportedDataTransmitRates, swl_mcs_legacyStrList, SWL_MCS_LEGACY_LIST_SIZE, ',');
+    snprintf(key, sizeof(key), "Result.%d.SupportedDataTransferRates", index);
+    amxc_var_add_key(cstring_t, pResultListMap, key, supportedDataTransmitRatesChar);
 }
 
-static void s_addDiagRadioResultsToMap(amxc_var_t* pResultListMap, T_Radio* pRad, wld_scanResults_t* pScanResults) {
+static void s_addDiagRadioResultsToMap(amxc_var_t* pResultListMap, T_Radio* pRad, wld_scanResults_t* pScanResults, int* pIndex) {
     ASSERTS_NOT_NULL(pResultListMap, , ME, "NULL");
     ASSERTS_NOT_NULL(pScanResults, , ME, "NULL");
     ASSERTS_NOT_NULL(pRad, , ME, "NULL");
+    ASSERTS_NOT_NULL(pIndex, , ME, "NULL");
 
     amxc_llist_for_each(it, &pScanResults->ssids) {
         wld_scanResultSSID_t* pSsid = amxc_container_of(it, wld_scanResultSSID_t, it);
-        s_addDiagSingleResultToMap(pResultListMap, pRad, pSsid);
+        s_addDiagSingleResultToMap(pResultListMap, pRad, pSsid, (*pIndex)++);
     }
 }
 
@@ -1634,11 +1668,18 @@ static void s_sendNeighboringWifiDiagnosticResult() {
     amxc_var_init(&retMap);
     amxc_var_set_type(&retMap, AMXC_VAR_ID_HTABLE);
 
-    s_addDiagRadiosStatusToMap(&retMap);
     amxc_var_t* pResultListMap = amxc_var_add_key(amxc_llist_t, &retMap, "Result", NULL);
 
     wld_scanResults_t scanRes;
     amxc_llist_init(&scanRes.ssids);
+
+    amxc_var_init(&g_neighWiFiDiag.output_args);
+    amxc_var_set_type(&g_neighWiFiDiag.output_args, AMXC_VAR_ID_HTABLE);
+    amxc_var_add_key(cstring_t, &g_neighWiFiDiag.output_args, "Status", "Complete");
+
+    s_addDiagRadiosStatusToMap(&g_neighWiFiDiag.output_args);
+
+    int index = 1; //local counter for Result.N
 
     T_Radio* pRadio = NULL;
     amxc_llist_for_each(it, &g_neighWiFiDiag.completedRads) {
@@ -1650,17 +1691,16 @@ static void s_sendNeighboringWifiDiagnosticResult() {
         if(pRadio == NULL) {
             continue;
         }
-        // Get data
         if(pRadio->pFA->mfn_wrad_scan_results(pRadio, &scanRes) >= SWL_RC_OK) {
-            // Add data to map
-            s_addDiagRadioResultsToMap(pResultListMap, pRadio, &scanRes);
+            s_addDiagRadioResultsToMap(&g_neighWiFiDiag.output_args, pRadio, &scanRes, &index);
         } else {
             SAH_TRACEZ_ERROR(ME, "%s: Unable to retrieve scan results", pRadio->Name);
         }
         wld_scan_cleanupScanResults(&scanRes);
     }
 
-    swl_function_deferDone(&g_neighWiFiDiag.callInfo, amxd_status_ok, NULL, &retMap);
+    swl_function_deferDone(&g_neighWiFiDiag.callInfo, amxd_status_ok, &g_neighWiFiDiag.output_args, NULL);
+    amxc_var_clean(&g_neighWiFiDiag.output_args);
     amxc_var_clean(&retMap);
 
     wld_event_remove_callback(gWld_queue_rad_onScan_change, &s_radScanStatusCbContainer);
