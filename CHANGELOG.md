@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.34.5 - 2025-10-22(13:25:31 +0000)
+
+### Other
+
+- - WPS Pairing not working after SSID broadcast is re-enabled
+
 ## Release sah-next_v7.34.4 - 2025-10-21(16:04:57 +0000)
 
 ### Other
