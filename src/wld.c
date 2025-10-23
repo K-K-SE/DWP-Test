@@ -75,6 +75,8 @@
 #include "wld_ssid.h"
 #include "wld_accesspoint.h"
 #include "wld_endpoint.h"
+#include "wld_bStaMld.h"
+#include "wld_mld.h"
 #include "wld_wps.h"
 #include "wld_rad_stamon.h"
 #include "wld_eventing.h"
@@ -269,6 +271,7 @@ vendor_t* wld_registerVendor(const char* name, T_CWLD_FUNC_TABLE* fta) {
     SAH_TRACEZ_NOTICE(ME, "register vendor %s", vendor->name);
     wld_dmnMgt_initDmnExecInfo(&vendor->globalHostapd);
     wld_mld_initMgr(&vendor->pMldMgr);
+    wld_bStaMld_init(get_wld_object());
     amxc_llist_append(&vendors, &vendor->it);
 
     wld_functionTable_init(vendor, fta);
