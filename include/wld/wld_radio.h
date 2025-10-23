@@ -304,4 +304,23 @@ swl_rc_ne wld_rad_unregisterExtModData(T_Radio* pRad, uint32_t extModId);
 
 amxd_object_t* wld_rad_getObject(T_Radio* pRad);
 bool wld_rad_firstCommitFinished(T_Radio* pRad);
+
+/**
+ * @brief Update the "PowerStatus" DataModel
+ * @param pR - internal radio context
+ * @param mode - configured power mode
+ */
+swl_rc_ne wld_rad_updatePowerStatusDm(T_Radio* pR, wld_rad_powerMode_e mode);
+
+
+/**
+ * @brief Updates the radio's power mode and handles deferred RPC finalization.
+ *
+ * This function is called after a power mode change is complete. It updates
+ * the radio's state and finalizes the RPC call if it was deferred.
+ *
+ * @param pR A pointer to the radio object.
+ * @param curPowerMode The new power mode.
+ */
+void wld_rad_updateCurrentPowerMode(T_Radio* pR, wld_rad_powerMode_e curPowerMode);
 #endif /* __WLD_RADIO_H__ */
