@@ -81,6 +81,8 @@ amxd_status_t wld_apMld_deleteAffiliatedAPObjects(wld_mldLink_t* pStartLink);
 amxd_status_t wld_apMld_clearMld(wld_mld_t* pMld_internal);
 wld_mld_t* wld_apMld_getMldfromObj(amxd_object_t* mldObj);
 amxd_status_t wld_apMld_updateAffAP(wld_mldLink_t* pLink);
+amxd_status_t wld_apMld_delTIDLinkMapEntry(wld_mld_t* pMld, uint32_t tid, const char* direction);
+wld_tidLinkMap_t* wld_tidLinkMap_findInstanceByTIDAndDirection(amxd_object_t* tidLinkMapTemplate, uint32_t tid, const char* direction);
 
 /*
  * @brief check whether one APMLD link have applicable and shared

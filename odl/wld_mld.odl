@@ -235,7 +235,42 @@
                     default false;
                 } 
             }
-            void addTIDLinkMapEntry(%in %mandatory uint32 tid, %in %mandatory string direction, %in %mandatory csv_string linkId, %in bool enable);
+
+            %persistent object TIDLinkMap[]{
+                counted with TIDLinkMapNumberOfEntries;
+                on action validate call wld_apMld_validateTIDLinkMap_ovf;
+                on action destroy call wld_apMld_tidLinkMap_delInst_odf;
+                on event "*" call wld_apMld_setTIDLinkMap_ocf;
+
+                /**
+                 * A non-volatile handle used to reference this instance. Alias
+                 * provides a mechanism for an ACS to label this instance for
+                 * future reference. An initial unique value MUST be assigned
+                 * when the CPE creates an instance of this object.
+                 */
+                %persistent %unique %key string Alias;
+
+                %persistent uint32 TID {
+                    on action validate call check_range { min = 0, max = 7 };
+                    default 0;
+                }
+
+                %persistent string Direction {
+                    on action validate call check_enum ["Uplink", "Downlink"];
+                    default "Uplink";
+                }
+
+                %persistent csv_string LinkID {
+                    on action validate call csv_values_matches_regexp "^([0-9]|1[0-5])$";
+                    default 0;
+                }
+
+                %persistent bool Enable {
+                    default false;
+                }
+            }
+        void addTIDLinkMap(%in %mandatory uint32 tid, %in %mandatory string direction, %in %mandatory csv_string linkId, %in bool enable);
+        void delTIDLinkMap(%in %mandatory uint32 tid, %in %mandatory string direction);
         }
     }
 }
