@@ -754,7 +754,7 @@ swl_rc_ne wifiGen_vap_clean_sta(T_AccessPoint* pAP, char* buf, int bufsize _UNUS
 
     // Only needed when using multiple hostapd
     wld_secDmn_t* pSecDmn = wld_wpaCtrlMngr_getSecDmn(wld_wpaCtrlInterface_getMgr(pAP->wpaCtrlInterface));
-    ASSERTI_TRUE((wld_secDmn_countGrpMembers(pSecDmn) > 1), SWL_RC_OK, ME, "Not needed for single hostapd");
+    ASSERTI_FALSE((wld_secDmn_countGrpMembers(pSecDmn) > 1), SWL_RC_OK, ME, "Not needed for single hostapd");
 
     swl_macBin_t bMac;
     SWL_MAC_CHAR_TO_BIN(&bMac, buf);
