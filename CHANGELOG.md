@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.34.6 - 2025-10-24(13:45:45 +0000)
+
+### Other
+
+- - Execute cleanStation only in multi-instance mode
+
 ## Release sah-next_v7.34.5 - 2025-10-22(13:25:31 +0000)
 
 ### Other
