@@ -397,12 +397,7 @@ static void s_updateBandAndStandard(T_Radio* pRad, wld_nl80211_bandDef_t bands[]
     if(pOperBand->chanWidthMask > 0) {
         pRad->maxChannelBandwidth = swl_bit32_getHighest(pOperBand->chanWidthMask);
         if(pRad->runningChannelBandwidth == SWL_RAD_BW_AUTO) {
-            swl_bandwidth_e autoBw = wld_chanmgt_getAutoBw(pRad, wld_rad_getSwlChanspec(pRad));
-            if(autoBw < SWL_BW_320MHZ) {
-                pRad->runningChannelBandwidth = (swl_radBw_e) autoBw;
-            } else {
-                pRad->runningChannelBandwidth = SWL_RAD_BW_320MHZ1;
-            }
+            pRad->runningChannelBandwidth = wld_chanmgt_getAutoBw(pRad, wld_rad_getSwlChanspec(pRad));
         }
     } else if(pRad->runningChannelBandwidth == SWL_RAD_BW_AUTO) {
         switch(pRad->operatingFrequencyBand) {
@@ -953,7 +948,6 @@ swl_rc_ne wifiGen_rad_setChanspec(T_Radio* pRad, bool direct) {
          */
         SAH_TRACEZ_WARNING(ME, "%s: connected cold applying of chanspec %s",
                            pRad->Name, swl_typeChanspecExt_toBuf32(pRad->targetChanspec.chanspec).buf);
-        wld_rad_hostapd_setChannel(pRad);
         if(detState != CM_RAD_DOWN) {
             setBitLongArray(actionArray, FSM_BW, GEN_FSM_DISABLE_HOSTAPD);
         }
@@ -964,6 +958,8 @@ swl_rc_ne wifiGen_rad_setChanspec(T_Radio* pRad, bool direct) {
     }
     rc = SWL_RC_OK;
 saveConf:
+    /* update conf in memory */
+    wld_rad_hostapd_setChannel(pRad);
     /* update conf file */
     setBitLongArray(actionArray, FSM_BW, GEN_FSM_MOD_HOSTAPD);
     if(needCommit) {

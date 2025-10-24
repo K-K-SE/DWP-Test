@@ -138,7 +138,7 @@ swl_rc_ne wld_th_mfn_wrad_regdomain(T_Radio* pRad, char* val, int bufsize, int s
 
 swl_channel_t possibleChannels2[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
 swl_channel_t possibleChannels5[] = {36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140};
-swl_channel_t possibleChannels6[] = {1, 5, 9, 13, 17, 21, 25, 29, 33, 37, 41, 45, 49, 53, 57, 61, 65, 69, 73, 77, 81, 85, 89, 93, };
+swl_channel_t possibleChannels6[] = {1, 5, 9, 13, 17, 21, 25, 29, 33, 37, 41, 45, 49, 53, 57, 61, 65, 69, 73, 77, 81, 85, 89, 93, 97, 101, 105, 109, 113, 117, 121, 125, 129, 133, 137, 141, 145, 149, 153, 157, 161, 165, 169, 173, 177, 181, 185, 189, 193, 197, 201, 205, 209, 213, 217, 221, 225, 229, 233};
 
 
 void s_readChanInfo(T_Radio* pRad) {
@@ -179,6 +179,43 @@ wld_th_radCap_t* s_findCap(const char* radName) {
         }
     }
     return NULL;
+}
+
+int wld_th_rad_miscHasSupport(T_Radio* pRad, T_AccessPoint* pAp, char* buf, int bufsize) {
+    ASSERTS_NOT_NULL(buf, 0, ME, "NULL");
+    uint32_t band = 0;
+    if((pRad != NULL) || ((pAp != NULL) && ((pRad = pAp->pRadio) != NULL))) {
+        band = pRad->operatingFrequencyBand;
+    }
+    ttb_assert_non_null(pRad);
+    /* mock: set initial drv rad caps if not provided by the test */
+    if(swl_str_isEmpty(pRad->suppDrvCaps[band])) {
+        if(SWL_BIT_IS_SET(pRad->supportedChannelBandwidth, SWL_RAD_BW_320MHZ1) ||
+           SWL_BIT_IS_SET(pRad->supportedChannelBandwidth, SWL_RAD_BW_320MHZ2)) {
+            wld_rad_addSuppDrvCap(pRad, band, "320MHz");
+        }
+        if(SWL_BIT_IS_SET(pRad->supportedChannelBandwidth, SWL_RAD_BW_160MHZ)) {
+            wld_rad_addSuppDrvCap(pRad, band, "160MHz");
+        }
+        /* mock: trick: approx estim. of sec Caps based on operStd version */
+        if(pRad->supportedStandards >= M_SWL_RADSTD_N) {
+            wld_rad_addSuppDrvCap(pRad, band, "UAPSD");
+            wld_rad_addSuppDrvCap(pRad, band, "WME");
+            wld_rad_addSuppDrvCap(pRad, band, "AES");
+        }
+        if(pRad->supportedStandards >= M_SWL_RADSTD_AC) {
+            wld_rad_addSuppDrvCap(pRad, band, "SAE");
+            wld_rad_addSuppDrvCap(pRad, band, "SAE_PWE");
+            wld_rad_addSuppDrvCap(pRad, band, "OWE");
+        }
+    }
+    if(!buf[0]) {
+        /* Get full list */
+        swl_str_copy(buf, bufsize, wld_rad_getSuppDrvCaps(pRad, band));
+        return 1;
+    }
+    bool ret = (wld_rad_findSuppDrvCap(pRad, band, buf) == SWL_TRL_TRUE);
+    return ret;
 }
 
 int wld_th_rad_vendorCb_poschans(T_Radio* rad, uint8_t* buf _UNUSED, int bufsize _UNUSED) {

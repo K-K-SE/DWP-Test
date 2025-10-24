@@ -817,6 +817,15 @@ define probelist_t{
 		}
 
 		/**
+		 * Comma-separated list of strings.
+		 * These are the currenly applicable values of SupportedOperatingChannelBandwidth
+		 * based on the runtime enabled radio standards and phy supported channel bandwidths.
+		 */
+		%protected %read-only string ApplicableOperatingChannelBandwidths{
+			default "";
+		}
+
+		/**
 		 * The desired channel bandwidth (applicable to 802.11n specifications
 		 * only).
 		 * The value MUST be a member of the list reported by the SupportedOperatingChannelBandwidths parameter.
@@ -862,7 +871,10 @@ define probelist_t{
 		 * Possible values:
 		 * MaxAvailable. The targeted bandwidth is the MaxChannelBandwidth
 		 * MaxCleared. The targeted bandwidth is the MaxChannelBandwidth if it is cleared and available.
-		 * Default. In other cases when autochannel is disabled, targeted bandwidth is 80MHz for 5GHz.
+		 * Default. In other cases when autochannel is disabled, targeted bandwidth is
+		 *   20MHz in the 2.4GHz band
+		 *   80MHz in the 5GHz band
+		 *   160MHz in the 6GHz band
 		 * @version 10.0
 		 */
 		%persistent string AutoBandwidthSelectMode {

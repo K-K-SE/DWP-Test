@@ -101,10 +101,15 @@ swl_channel_t wld_chanmgt_getTgtChannel(T_Radio* pRad);
 swl_bandwidth_e wld_chanmgt_getTgtBw(T_Radio* pRad);
 swl_chanspec_t wld_chanmgt_getCurChspec(T_Radio* pRad);
 swl_chanspec_t wld_chanmgt_getTgtChspec(T_Radio* pRad);
-swl_bandwidth_e wld_chanmgt_getAutoBwExt(wld_rad_bwSelectMode_e autoBwMode, swl_bandwidth_e maxBw, swl_chanspec_t tgtChspec);
-swl_bandwidth_e wld_chanmgt_getAutoBw(T_Radio* pR, swl_chanspec_t tgtChspec);
+swl_radBw_e wld_chanmgt_getAutoBwExt(wld_rad_bwSelectMode_e autoBwMode, swl_bandwidth_e maxBw, swl_chanspec_t tgtChspec);
+swl_radBw_e wld_chanmgt_getAutoBw(T_Radio* pR, swl_chanspec_t tgtChspec);
 swl_channel_t wld_chanmgt_getBetterDefaultChannel(swl_freqBandExt_e freqBand, swl_channel_t curChan, swl_channel_t newChan);
 swl_channel_t wld_chanmgt_getDefaultSupportedChannel(T_Radio* pRad);
 swl_bandwidth_e wld_chanmgt_getDefaultSupportedBandwidth(T_Radio* pRad);
+swl_rc_ne wld_chanmgt_initApplicableRadBwMask(T_Radio* pRad);
+swl_rc_ne wld_chanmgt_updateApplicableRadBwMask(T_Radio* pRad);
+swl_radBw_m wld_chanmgt_getApplicableRadBwMask(T_Radio* pRad);
+swl_radBw_e wld_chanmgt_getHighestApplicableRadBw(T_Radio* pRad);
+swl_bandwidth_e wld_chanmgt_getHighestApplicableBw(T_Radio* pRad);
 
 #endif /* _WLD_CHANMGT_PCB_H_ */

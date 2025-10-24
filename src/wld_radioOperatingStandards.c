@@ -70,6 +70,7 @@
 #include "wld.h"
 #include "wld_util.h"
 #include "wld_radio.h"
+#include "wld_chanmgt.h"
 #include "Utils/wld_autoCommitMgr.h"
 #include "swl/swl_assert.h"
 
@@ -125,38 +126,42 @@ static void s_processOperatingStandards(T_Radio* pR, const char* newVal) {
         pR->pFA->mfn_wrad_supstd(pR, newStandards);
         wld_autoCommitMgr_notifyRadEdit(pR);
         wld_rad_setAllMldLinksUnconfigured(pR);
+        wld_chanmgt_updateApplicableRadBwMask(pR);
     }
 }
 
-// Callback called when `OperatingStandardsFormat` is set.
-void wld_rad_setOperatingStandardsFormat_pwf(void* priv _UNUSED, amxd_object_t* object, amxd_param_t* param _UNUSED, const amxc_var_t* const newValue) {
+// Callback called when `OperatingStandardsFormat` or `OperatingStandards` change values.
+void wld_rad_handleOperStdsAndFormatNewValues(void* priv _UNUSED, amxd_object_t* object, const amxc_var_t* const newParamValues) {
     SAH_TRACEZ_IN(ME);
 
     T_Radio* pR = wld_rad_fromObj(object);
-    ASSERT_NOT_NULL(pR, , ME, "NULL");
-    const char* newValChar = amxc_var_constcast(cstring_t, newValue);
-    ASSERTW_STR(newValChar, , ME, "Missing param");
-    const swl_radStd_format_e newVal = swl_radStd_charToFormat(newValChar);
-    ASSERTI_NOT_EQUALS(newVal, pR->operatingStandardsFormat, , ME, "same value");
-    pR->operatingStandardsFormat = newVal;
+    ASSERT_NOT_NULL(pR, , ME, "No radio mapped");
 
-    // How to interpret the argument value of the "OperatingStandards" parameter could have changed,
-    // so parse it again.
-    char* operStds = amxd_object_get_cstring_t(object, "OperatingStandards", NULL);
-    s_processOperatingStandards(pR, operStds);
-    free(operStds);
+    const char* newOperStandards = GET_CHAR(newParamValues, "OperatingStandards");
+    const char* newOperStandardsFormat = GET_CHAR(newParamValues, "OperatingStandardsFormat");
 
-    SAH_TRACEZ_OUT(ME);
-}
+    if(newOperStandardsFormat == NULL) {
+        ASSERTI_NOT_NULL(newOperStandards, , ME, "%s: no operStd changes detected", pR->Name);
+    } else {
+        const swl_radStd_format_e newVal = swl_radStd_charToFormat(newOperStandardsFormat);
+        if(newVal != pR->operatingStandardsFormat) {
+            pR->operatingStandardsFormat = newVal;
+        }
+    }
 
-// Callback called when `OperatingStandards` is set.
-void wld_rad_setOperatingStandards_pwf(void* priv _UNUSED, amxd_object_t* object, amxd_param_t* param _UNUSED, const amxc_var_t* const newValue) {
-    SAH_TRACEZ_IN(ME);
+    char operStdsStr[128] = {0};
+    if(newOperStandards == NULL) {
+        swl_radStd_toChar(operStdsStr, sizeof(operStdsStr), pR->operatingStandards, pR->operatingStandardsFormat, pR->supportedStandards);
+    } else {
+        swl_str_copy(operStdsStr, sizeof(operStdsStr), newOperStandards);
+    }
+    ASSERT_STR(operStdsStr, , ME, "%s: empty operStd", pR->Name);
 
-    T_Radio* pR = wld_rad_fromObj(object);
-    ASSERT_NOT_NULL(pR, , ME, "NULL");
-    const char* newValChar = amxc_var_constcast(cstring_t, newValue);
-    s_processOperatingStandards(pR, newValChar);
+    SAH_TRACEZ_INFO(ME, "%s: OperStds: cfg(%s)/new(%s), operStdsFmt: cfg(%s)/new(%s)",
+                    pR->Name, operStdsStr, newOperStandards,
+                    swl_radStd_formatToChar(pR->operatingStandardsFormat), newOperStandardsFormat);
+
+    s_processOperatingStandards(pR, operStdsStr);
 
     SAH_TRACEZ_OUT(ME);
 }
@@ -198,12 +203,29 @@ void wld_rad_update_operating_standard(T_Radio* pRad, amxd_trans_t* trans) {
 
     amxc_string_clean(&operatingStandardsText);
 
+    wld_chanmgt_updateApplicableRadBwMask(pRad);
+
     SAH_TRACEZ_OUT(ME);
 }
 
+swl_radStd_m wld_rad_getEnabledRadStd(T_Radio* pRad) {
+    ASSERTS_NOT_NULL(pRad, 0, ME, "NULL");
+    swl_radStd_m enaStds = swl_radStd_getEnabledRadStd(pRad->supportedStandards, pRad->operatingStandards);
+    if(pRad->operatingFrequencyBand < SWL_FREQ_BAND_EXT_NONE) {
+        enaStds &= swl_freqBand_radStd[pRad->operatingFrequencyBand];
+    }
+    /*
+     * ensure including at least the legacy operStd of the current rad freqBand
+     * this prevents secDmn crash when no radStd is selected
+     */
+    if(enaStds < M_SWL_RADSTD_AUTO) {
+        swl_radStd_m legRadStdMask = SWL_BIT_SHIFT(swl_mcs_radStdFromMcsStd(SWL_MCS_STANDARD_LEGACY, pRad->operatingFrequencyBand));
+        enaStds = swl_radStd_getEnabledRadStd(pRad->supportedStandards, legRadStdMask);
+    }
+    return enaStds;
+}
+
 bool wld_rad_checkEnabledRadStd(T_Radio* pRad, swl_radStd_e radStd) {
-    ASSERTS_NOT_NULL(pRad, false, ME, "NULL");
-    return ((SWL_BIT_IS_SET(pRad->operatingStandards, radStd)) ||
-            ((pRad->operatingStandards == M_SWL_RADSTD_AUTO) && (SWL_BIT_IS_SET(pRad->supportedStandards, radStd))));
+    return SWL_BIT_IS_SET(wld_rad_getEnabledRadStd(pRad), radStd);
 }
 
