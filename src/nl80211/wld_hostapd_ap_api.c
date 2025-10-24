@@ -526,6 +526,8 @@ static wld_secDmn_action_rc_ne s_ap_hostapd_setSecretKeyExt(T_AccessPoint* pAP, 
     break;
     case SWL_SECURITY_APMODE_WPA2_WPA3_P:
     case SWL_SECURITY_APMODE_WPA3_P:
+    case SWL_SECURITY_APMODE_WPA3_P_TM:
+    case SWL_SECURITY_APMODE_WPA3_P_CM:
     {
         const char* secParams[] = {
             "wpa_psk", "wpa_passphrase", "sae_password",
