@@ -69,6 +69,7 @@
 #include "wld/wld_wpaSupp_ep_api.h"
 #include "wld/wld_rad_nl80211.h"
 #include "wld/wld_ap_nl80211.h"
+#include "wld/wld_ep_nl80211.h"
 #include "wld/wld_chanmgt.h"
 
 #include "wifiGen_fsm.h"
@@ -833,6 +834,41 @@ static void s_syncOnEpConnected(void* userData, char* ifName, bool state) {
     setBitLongArray(pEP->fsm.FSM_BitActionArray, FSM_BW, GEN_FSM_CONNECTED_EP);
     setBitLongArray(pEP->fsm.FSM_BitActionArray, FSM_BW, GEN_FSM_MOD_HOSTAPD);
     wld_rad_doCommitIfUnblocked(pRad);
+
+    wld_nl80211_ifaceInfo_t epIfInfo;
+    swl_rc_ne rc = wld_ep_nl80211_getInterfaceInfo(pEP, &epIfInfo);
+    if(swl_rc_isOk(rc)) {
+        int32_t linkId = NO_LINK_ID;
+        swl_mlo_role_e mldRole = SWL_MLO_ROLE_NONE;
+        if(epIfInfo.nMloLinks > 0) {
+            swl_freqBandExt_e band = pRad->operatingFrequencyBand;
+            if(band >= SWL_FREQ_BAND_EXT_NONE) {
+                band = wld_chanmgt_getCurChspec(pRad).band;
+            }
+            const wld_nl80211_ifaceMloLinkInfo_t* pLinkInfo =
+                wld_nl80211_fetchIfaceMloLinkByFreqBand(&epIfInfo, band);
+            if(pLinkInfo) {
+                if(pLinkInfo->linkPos == 0) {
+                    mldRole = SWL_MLO_ROLE_PRIMARY;
+                } else {
+                    mldRole = SWL_MLO_ROLE_AUXILIARY;
+                }
+                linkId = pLinkInfo->link.linkId;
+            }
+        }
+        wld_ssid_setMLDLinkID(pEP->pSSID, linkId);
+        wld_ssid_setMLDRole(pEP->pSSID, mldRole);
+    }
+}
+
+static void s_syncOnEpDisconnected(void* userData, char* ifName, bool state) {
+    ASSERTS_FALSE(state, , ME, "still connected");
+    T_Radio* pRad = (T_Radio*) userData;
+    T_EndPoint* pEP = wld_rad_ep_from_name(pRad, ifName);
+    ASSERT_NOT_NULL(pEP, , ME, "NULL");
+    SAH_TRACEZ_INFO(ME, "%s: disconnected endpoint", pEP->Name);
+    wld_ssid_setMLDLinkID(pEP->pSSID, NO_LINK_ID);
+    wld_ssid_setMLDRole(pEP->pSSID, SWL_MLO_ROLE_NONE);
 }
 
 static void s_registerWpaSuppRadEvtHandlers(wld_secDmn_t* wpaSupp) {
@@ -842,6 +878,7 @@ static void s_registerWpaSuppRadEvtHandlers(wld_secDmn_t* wpaSupp) {
     if(wld_wpaCtrlMngr_getEvtHandlers(wpaSupp->wpaCtrlMngr, &userdata, &handlers)) {
         handlers.fSyncOnEpConnected = s_syncOnEpConnected;
         handlers.fSyncOnRadioUp = s_syncOnEpRadUp;
+        handlers.fSyncOnEpDisconnected = s_syncOnEpDisconnected;
         wld_wpaCtrlMngr_setEvtHandlers(wpaSupp->wpaCtrlMngr, userdata, &handlers);
     }
 }

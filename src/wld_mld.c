@@ -322,6 +322,23 @@ swl_rc_ne wld_mld_deinitMgr(wld_mldMgr_t** ppMgr) {
     return SWL_RC_OK;
 }
 
+wld_mld_t* wld_mld_getMldByUnit(wld_ssidType_e mldType, int32_t mldUnit) {
+    ASSERTS_TRUE(mldType < WLD_SSID_TYPE_MAX, NULL, ME, "Invalid mldType %d", mldType);
+    ASSERTS_TRUE(mldUnit >= 0, NULL, ME, "Invalid mldUnit %d", mldUnit);
+    T_Radio* pRad = NULL;
+    wld_for_eachRad(pRad) {
+        if(pRad && pRad->vendor && pRad->vendor->pMldMgr) {
+            wld_mldGroup_t* pGroup = s_findGroupInMgr(pRad->vendor->pMldMgr, mldType);
+            if(pGroup) {
+                wld_mld_t* pMld = NULL;
+                s_findMldInGroup(pGroup, mldUnit, &pMld, NULL);
+                return pMld;
+            }
+        }
+    }
+    return NULL;
+}
+
 wld_mldLink_t* wld_mld_registerLink(T_SSID* pSSID, int32_t unit) {
     ASSERTS_NOT_NULL(pSSID, NULL, ME, "NULL");
     wld_mld_t* pTgtMld = s_getTargetMld(pSSID, unit);
@@ -330,7 +347,24 @@ wld_mldLink_t* wld_mld_registerLink(T_SSID* pSSID, int32_t unit) {
     if(pLink != NULL) {
         if(pTgtMld == NULL) {
             SAH_TRACEZ_INFO(ME, "%s: remove link %p, set with unit %d", pSSID->Name, pLink, unit);
+
+            /* Storing MLD before removing the link */
+            wld_mld_t* pOldMld = pLink->pMld;
+            int32_t oldMldUnit = (pOldMld ? pOldMld->unit : -1);
+            wld_ssidType_e oldMldType = (pOldMld && pOldMld->pGroup) ? pOldMld->pGroup->type : WLD_SSID_TYPE_MAX;
+
             s_deinitLink(pLink);
+
+            if((oldMldUnit >= 0) && (oldMldType == WLD_SSID_TYPE_EP)) {
+                wld_mld_t* pMldCheck = wld_mld_getMldByUnit(WLD_SSID_TYPE_EP, oldMldUnit);
+                if(pMldCheck && pMldCheck->pBus) {
+                    if(amxc_llist_is_empty(&pMldCheck->links)) {
+                        wld_bStaMld_clearDmParams(oldMldUnit);
+                    } else {
+                        wld_bStaMld_updateDmParams(oldMldUnit);
+                    }
+                }
+            }
             return NULL;
         }
         pMld = pLink->pMld;
@@ -341,6 +375,14 @@ wld_mldLink_t* wld_mld_registerLink(T_SSID* pSSID, int32_t unit) {
         if(pMld != NULL) {
             SAH_TRACEZ_INFO(ME, "%s: extract link %p from mld %p, unit %d->%d", pSSID->Name, pLink, pMld, pMld->unit, unit);
             s_takeLink(pLink);
+
+            if((pMld->pGroup->type == WLD_SSID_TYPE_EP) && pMld->pBus) {
+                if(amxc_llist_is_empty(&pMld->links)) {
+                    wld_bStaMld_clearDmParams(pMld->unit);
+                } else {
+                    wld_bStaMld_updateDmParams(pMld->unit);
+                }
+            }
             pMld = NULL;
         } else {
             SAH_TRACEZ_ERROR(ME, "%s: link %p exists without mld => remove it", pSSID->Name, pLink);
@@ -361,6 +403,9 @@ wld_mldLink_t* wld_mld_registerLink(T_SSID* pSSID, int32_t unit) {
     pSSID->pMldLink = pLink;
     if(amxc_llist_size(&pTgtMld->links) == 1) {
         s_sendChangeEvent(WLD_MLD_EVT_ADD, pTgtMld->pGroup->type, unit, pSSID);
+        if(pTgtMld->pGroup->type == WLD_SSID_TYPE_EP) {
+            wld_bStaMld_createInstance(unit);
+        }
     }
     return pLink;
 }
