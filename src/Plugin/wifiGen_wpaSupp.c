@@ -61,6 +61,7 @@
 ****************************************************************************/
 #include "wld/wld.h"
 #include "wld/wld_radio.h"
+#include "wld/wld_ssid.h"
 #include "wld/wld_wpaSupp_cfgFile.h"
 #include "wifiGen_hapd.h"
 
@@ -129,6 +130,8 @@ swl_rc_ne wifiGen_wpaSupp_stopDaemon(T_EndPoint* pEP) {
     ASSERTS_NOT_NULL(pEP, SWL_RC_INVALID_PARAM, ME, "NULL");
     SAH_TRACEZ_WARNING(ME, "%s: Stop wpa_supplicant", pEP->Name);
     swl_rc_ne rc = wld_secDmn_stop(pEP->wpaSupp);
+    wld_ssid_setMLDLinkID(pEP->pSSID, NO_LINK_ID);
+    wld_ssid_setMLDRole(pEP->pSSID, SWL_MLO_ROLE_NONE);
     ASSERTI_FALSE(rc < SWL_RC_OK, rc, ME, "%s: wpa_supplicant not running", pEP->Name);
     return SWL_RC_OK;
 }
