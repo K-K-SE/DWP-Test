@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.34.7 - 2025-10-24(16:26:46 +0000)
+
+### Other
+
+- newly set keypassphrase in WPA3-CM secmode is not applied
+
 ## Release sah-next_v7.34.6 - 2025-10-24(13:45:45 +0000)
 
 ### Other
