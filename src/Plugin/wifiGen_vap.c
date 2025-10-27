@@ -313,8 +313,10 @@ static uint32_t s_getNetlinkAllStaInfo(T_AccessPoint* pAP) {
         }
         pAD->seen = true;
         s_fillAssocDevInfo(pAP, pAD, pStationInfo);
-        if(pStationInfo->flags.authenticated == SWL_TRL_TRUE) {
+        if(pStationInfo->flags.authorized == SWL_TRL_TRUE) {
             wld_ad_add_connection_success(pAP, pAD);
+        } else if(pStationInfo->flags.authenticated == SWL_TRL_TRUE) {
+            wld_ad_add_connection_try(pAP, pAD);
         }
     }
     free(pAllStaInfo);
