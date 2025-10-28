@@ -263,7 +263,8 @@ m4_ifelse(DISABLE_PERSIST,y,,``
     //persistent storage
     pcm_svc_config = {
         "Objects" = "WiFi",
-        "BackupFiles" = "wld"
+        "BackupFiles" = "wld",
+        "Import" = "wldImport"
     };'')
 }
 
@@ -286,5 +287,6 @@ m4_ifelse(DISABLE_NETMODEL,y,,``
 
 
 m4_ifelse(DISABLE_PERSIST,y,,`` 
-#include "mod_pcm_svc.odl";'')
+#include "mod_pcm_svc.odl";
+#include "wld_pcm.odl";'')
 

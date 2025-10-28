@@ -24,7 +24,7 @@ EXCLUDED_OBJECTS = Plugin/%
 
 ifeq ($(CONFIG_SAH_SERVICES_PWHM_DISABLE_PERSIST),y)
 $(info Feature persist OFF)
-	EXCLUDED_OBJECTS += %/wld_persist_on.o
+	EXCLUDED_OBJECTS += %/wld_persist_on.o %/wld_pcm.o
 else
 $(info Feature persist ON)
 	EXCLUDED_OBJECTS += %/wld_persist_off.o

@@ -1,0 +1,9 @@
+%define {
+    select WiFi {
+        /**
+         * <b>wldImport</b>
+         * @param data : HTable of key/value parameters to be imported
+         */
+        %protected void wldImport(%in %mandatory htable data);
+    }
+}
