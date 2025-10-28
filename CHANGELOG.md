@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.34.8 - 2025-10-28(07:20:56 +0000)
+
+### Other
+
+- The AuthenticationState of an associated device may be set to true even when the association has failed
+
 ## Release sah-next_v7.34.7 - 2025-10-24(16:26:46 +0000)
 
 ### Other
