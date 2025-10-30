@@ -70,6 +70,8 @@
 #include "wld_util.h"
 #include "wld_ssid.h"
 #include "wld_accesspoint.h"
+#include "wld_endpoint.h"
+#include "wld_bStaMld.h"
 #include "wld_statsmon.h"
 #include "wld_radio.h"
 #include "wld_dm_trans.h"
@@ -82,6 +84,8 @@
 #include "wld/Utils/wld_config.h"
 
 #define ME "ssid"
+
+extern wld_mld_t* wld_mld_getMldByUnit(wld_ssidType_e mldType, int32_t mldUnit);
 
 static char* SSID_SupStatus[] = {"Error", "LowerLayerDown", "NotPresent", "Dormant", "Unknown", "Down", "Up", 0};
 
@@ -730,6 +734,72 @@ static void s_setSSIDConf_ocf(void* priv _UNUSED, amxd_object_t* object, const a
     SAH_TRACEZ_OUT(ME);
 }
 
+/**
+ * Set the MLD Role of this endpoint.
+ * Shall only be relevant if endpoint is enabled
+ */
+void wld_ssid_setMLDRole(T_SSID* pSSID, swl_mlo_role_e mldRole) {
+    ASSERTS_NOT_NULL(pSSID, , ME, "NULL");
+    if(mldRole == SWL_MLO_ROLE_PRIMARY) {
+        wld_mld_setPrimaryLink(pSSID->pMldLink);
+    }
+    ASSERTI_NOT_EQUALS(pSSID->mldRole, mldRole, , ME, "%s: same role %s", pSSID->Name, swl_mlo_role_str[mldRole]);
+    pSSID->mldRole = mldRole;
+    if(pSSID->ENDP_HOOK != NULL) {
+        wld_endpoint_setConnectionStatus(pSSID->ENDP_HOOK, pSSID->ENDP_HOOK->connectionStatus, EPE_NONE);
+        if(pSSID->mldUnit >= 0) {
+            wld_mld_t* pMld = wld_mld_getMldByUnit(WLD_SSID_TYPE_EP, pSSID->mldUnit);
+            if(pMld && pMld->pBus) {
+                bool update = false;
+                if((mldRole == SWL_MLO_ROLE_PRIMARY) && wld_ssid_hasValidMLDLinkID(pSSID)) {
+                    update = true;
+                } else if((mldRole == SWL_MLO_ROLE_AUXILIARY) && wld_ssid_hasValidMLDLinkID(pSSID)) {
+                    update = true;
+                } else if(mldRole == SWL_MLO_ROLE_NONE) {
+                    update = true;
+                }
+
+                if(update) {
+                    wld_bStaMld_updateDmParams(pSSID->mldUnit);
+                }
+            }
+        }
+    }
+
+    amxd_trans_t trans;
+    ASSERT_TRANSACTION_INIT(pSSID->pBus, &trans, , ME, "%s : trans init failure", pSSID->Name);
+    amxd_trans_set_value(cstring_t, &trans, "MLDRole", swl_mlo_role_str[mldRole]);
+    ASSERT_TRANSACTION_LOCAL_DM_END(&trans, , ME, "trans apply failure");
+}
+
+static void s_commitMLDLinkId(amxd_object_t* ssidObj) {
+    ASSERTS_NOT_NULL(ssidObj, , ME, "NULL");
+    T_SSID* pSSID = s_findSsid(ssidObj);
+    ASSERTS_NOT_NULL(pSSID, , ME, "NULL");
+    swl_typeUInt32_commitObjectParam(ssidObj, "MLDLinkID", pSSID->mldLinkId);
+}
+
+void wld_ssid_setMLDLinkID(T_SSID* pSSID, int16_t mldLinkId) {
+    ASSERTS_NOT_NULL(pSSID, , ME, "NULL");
+    if((mldLinkId < 0) && (pSSID->mldRole != SWL_MLO_ROLE_NONE)) {
+        wld_ssid_setMLDRole(pSSID, SWL_MLO_ROLE_NONE);
+    }
+    wld_mld_setLinkId(pSSID->pMldLink, mldLinkId);
+    ASSERTI_NOT_EQUALS(pSSID->mldLinkId, mldLinkId, , ME, "%s: same id %d", pSSID->Name, mldLinkId);
+    pSSID->mldLinkId = mldLinkId;
+
+    swla_delayExec_add((swla_delayExecFun_cbf) s_commitMLDLinkId, pSSID->pBus);
+}
+
+int16_t wld_ssid_getMLDLinkID(T_SSID* pSSID) {
+    ASSERTS_NOT_NULL(pSSID, -1, ME, "NULL");
+    return pSSID->mldLinkId;
+}
+
+bool wld_ssid_hasValidMLDLinkID(T_SSID* pSSID) {
+    ASSERTS_NOT_NULL(pSSID, false, ME, "NULL");
+    return (pSSID->mldLinkId >= 0);
+}
 
 static void s_copyEpStats(T_Stats* pStats, T_EndPointStats* pEpStats) {
     ASSERTS_NOT_NULL(pStats, , ME, "NULL");

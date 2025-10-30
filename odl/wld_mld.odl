@@ -215,6 +215,71 @@
 
 		}
 
-	}
+        /**
+         * bSTAMLD (Backhaul STA Multi-Link Device table.
+         *
+         * This table contains Multi-Link Device Instances for WiFi-7 MLO backhaul STA functionality.
+         * Each instance represents a logical MLD that may contain single or multiple SSID links across
+         * different radio bands.
+         *
+         * Instances are created when MLDUnit>=0 is configured on EP SSID's.
+         * Runtime parameters are populated when MLO connections become active
+         */
+        %persistent object bSTAMLD[] {
 
+            /**
+             * MLD Identifier & matches the MLDUnit value
+             * Set only during instance creation and cannot be modified thereafter.
+             */
+            %write-once int32 MLDID;
+
+            /**
+             * The MAC address of the MLD, derived from the primary link.
+             * Empty when primary link is not established
+             */
+            %read-only string MLDMACAddress {
+                default "";
+            }
+
+            /**
+             * BSSID of the primary link
+             */
+            %read-only string BSSID {
+                default "";
+            }
+
+            /**
+             * Comma-seperated list of MAC addresses of all active affiliated links in this MLD.
+             * Empty when no links have valid MLDLinkID yet.
+             */
+            %read-only string AffiliatedbSTAList {
+                default "";
+            }
+
+            /**
+             * bSTAMLD Configuration Object
+             * Contains MLO feature enable flags for this MLD
+             */
+            %persistent object bSTAMLDConfig {
+
+                on event "*" call wld_bSTAMLD_setConf_ocf;
+
+                bool EMLMREnabled {
+                    default false;
+                }
+           
+                bool EMLSREnabled {
+                    default false;
+                }
+
+                bool STREnabled {
+                    default false;
+                }
+
+                bool NSTREnabled {
+                    default false;
+                }
+            }
+        }
+    }
 }

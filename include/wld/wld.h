@@ -1729,7 +1729,9 @@ struct S_SSID {
     bool syncEnableToIntf;                    /* Whether the sync should be SSID to intf (true) or other way (false)*/
     int32_t bssIndex;                         /* interface creation order among all radio's interfaces */
     int32_t mldUnit;                          /* the index in which "mld unit" this SSID is located */
+    swl_mlo_role_e mldRole;                   /* The current active MLO Role for this interface. */
     wld_autoMacSrc_e autoMacSrc;              /* auto generated mac source: from radio (/or dummy) base mac, or statically learned from driver */
+    int16_t mldLinkId;                        /* The Link Index of this interface in the MLD. */
     uint32_t autoMacRefIndex;                 /* mac address offset from source base mac */
     char customNetDevName[IFNAMSIZ];          /* custom interface name set by dm conf */
     bool initDone;                            /* Whether this SSID is properly initialized, and ready for configuration */
@@ -1743,6 +1745,13 @@ typedef struct {
     swl_trl_e strEnable;
     swl_trl_e nstrEnable;
 } wld_apMldCfg_t;
+
+typedef struct {
+    swl_trl_e emlmrEnable;
+    swl_trl_e emlsrEnable;
+    swl_trl_e strEnable;
+    swl_trl_e nstrEnable;
+} wld_bStaMldCfg_t;
 
 /**
  * @brief Group of MLD instances per SSID type.
@@ -1771,6 +1780,8 @@ typedef struct {
     wld_mldGroup_t* pGroup;       /* Back pointer to parent group */
     wld_mldLink_t* pPrimLink;     /* Primary link for this MLD */
     wld_apMldCfg_t Cfg;
+    amxd_object_t* pBus;
+    wld_bStaMldCfg_t bStaMldCfg;
 } wld_mld_t;
 
 /**

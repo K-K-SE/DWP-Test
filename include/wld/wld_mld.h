@@ -120,6 +120,10 @@ wld_mldLink_t* wld_mld_getNeighLinkByRad(wld_mldLink_t* pLink, T_Radio* pRad);
 wld_mldLink_t* wld_mld_firstNeighLink(wld_mldLink_t* pLink);
 wld_mldLink_t* wld_mld_nextNeighLink(wld_mldLink_t* pLink);
 
+
+typedef void (* wld_mld_changeCallback_fn)(const wld_mldChange_t* pChange);
+swl_rc_ne wld_mld_registerChangeCallback(wld_mld_changeCallback_fn callback);
+
 #define wld_for_eachNeighMldLink(pNeighLink, pRefLink) \
     for(pNeighLink = wld_mld_firstNeighLink(pRefLink); pNeighLink; pNeighLink = wld_mld_nextNeighLink(pNeighLink))
 
