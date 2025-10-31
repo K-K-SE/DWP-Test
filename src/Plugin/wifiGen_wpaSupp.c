@@ -60,9 +60,12 @@
 **
 ****************************************************************************/
 #include "wld/wld.h"
+#include "wld/wld_ssid.h"
 #include "wld/wld_radio.h"
 #include "wld/wld_wpaSupp_cfgFile.h"
+#include "wld/wld_bStaMld.h"
 #include "wifiGen_hapd.h"
+#include "wifiGen_mld.h"
 
 #define ME "genWsup"
 #define WPASUPP_CONF_FILE_PATH_FORMAT "/tmp/%s_wpa_supplicant.conf"
@@ -92,6 +95,34 @@ swl_rc_ne s_writeWpaSupArgsToBuf(char* args, size_t argsSize, char* confFilePath
     ASSERTI_TRUE(ret, SWL_RC_ERROR, ME, "%s: writing wpaArgs error", pEP->Name);
     return SWL_RC_OK;
 }
+
+static void s_restartWpaSuppCb(wld_secDmn_t* pSecDmn, void* userdata) {
+    T_EndPoint* pEP = (T_EndPoint*) userdata;
+    ASSERT_NOT_NULL(pEP, , ME, "NULL");
+    SAH_TRACEZ_WARNING(ME, "%s: restarting wpa_supp", pEP->alias);
+    wld_secDmn_restartCb(pSecDmn);
+}
+
+static void s_onStartWpaSuppCb(wld_secDmn_t* pSecDmn, void* userdata) {
+    T_EndPoint* pEP = (T_EndPoint*) userdata;
+    ASSERT_NOT_NULL(pEP, , ME, "NULL");
+    SAH_TRACEZ_WARNING(ME, "%s: wpa_supp started", pEP->alias);
+    T_SSID* primarySSID = wifiGen_mld_selectPrimLinkSSID(pEP->pSSID);
+    if(pEP->pSSID == primarySSID) {
+        wld_wpaCtrlMngr_connect(pSecDmn->wpaCtrlMngr);
+    } else {
+        wld_wpaCtrlMngr_disconnect(pSecDmn->wpaCtrlMngr);
+    }
+}
+
+static bool s_stopWpaSuppCb(wld_secDmn_t* pSecDmn, void* userdata) {
+    T_EndPoint* pEP = (T_EndPoint*) userdata;
+    ASSERT_NOT_NULL(pEP, , ME, "NULL");
+    SAH_TRACEZ_WARNING(ME, "%s: wpa_supp stopped", pEP->alias);
+    wld_wpaCtrlMngr_disconnect(pSecDmn->wpaCtrlMngr);
+    return true;
+}
+
 swl_rc_ne wifiGen_wpaSupp_init(T_EndPoint* pEP) {
     ASSERT_NOT_NULL(pEP, SWL_RC_INVALID_PARAM, ME, "NULL");
     char startArgs[128] = {0};
@@ -104,6 +135,16 @@ swl_rc_ne wifiGen_wpaSupp_init(T_EndPoint* pEP) {
                 SWL_RC_ERROR, ME, "%s: Fail to init EP interface", pEP->Name);
     ASSERT_TRUE(wld_wpaCtrlMngr_registerInterface(pEP->wpaSupp->wpaCtrlMngr, pEP->wpaCtrlInterface),
                 SWL_RC_ERROR, ME, "%s: fail to add wpa_ctrl interface to mngr", pEP->Name);
+
+    wld_secDmnEvtHandlers handlers;
+    memset(&handlers, 0, sizeof(handlers));
+    handlers.restartCb = s_restartWpaSuppCb;
+    handlers.stopCb = NULL;
+    handlers.startCb = s_onStartWpaSuppCb;
+    handlers.getArgs = NULL;
+    handlers.stop = s_stopWpaSuppCb;
+
+    wld_secDmn_setEvtHandlers(pEP->wpaSupp, &handlers, pEP);
     return SWL_RC_OK;
 }
 
@@ -129,6 +170,9 @@ swl_rc_ne wifiGen_wpaSupp_stopDaemon(T_EndPoint* pEP) {
     ASSERTS_NOT_NULL(pEP, SWL_RC_INVALID_PARAM, ME, "NULL");
     SAH_TRACEZ_WARNING(ME, "%s: Stop wpa_supplicant", pEP->Name);
     swl_rc_ne rc = wld_secDmn_stop(pEP->wpaSupp);
+    wld_ssid_setMLDLinkID(pEP->pSSID, NO_LINK_ID);
+    wld_ssid_setMLDRole(pEP->pSSID, SWL_MLO_ROLE_NONE);
+    wld_bStaMld_update();
     ASSERTI_FALSE(rc < SWL_RC_OK, rc, ME, "%s: wpa_supplicant not running", pEP->Name);
     return SWL_RC_OK;
 }
@@ -148,3 +192,20 @@ bool wifiGen_wpaSupp_isRunning(T_EndPoint* pEP) {
     return ((pEP != NULL) && (wld_secDmn_isRunning(pEP->wpaSupp)));
 }
 
+bool wifiGen_wpaSupp_isAlive(T_EndPoint* pEP) {
+    return ((pEP != NULL) && (wld_secDmn_isAlive(pEP->wpaSupp)));
+}
+
+swl_rc_ne wifiGen_wpaSupp_initGlobDmnCap(T_Radio* pRad) {
+    ASSERTS_NOT_NULL(pRad, SWL_RC_INVALID_PARAM, ME, "NULL");
+    ASSERTS_NOT_NULL(pRad->vendor, SWL_RC_INVALID_PARAM, ME, "NULL");
+    wld_dmnMgt_initDmnExecInfo(&pRad->vendor->globalWpaSupp);
+    swl_rc_ne rc = SWL_RC_ERROR;
+    wld_dmnMgt_dmnExecInfo_t* gWpaSupp = pRad->vendor->globalWpaSupp;
+    ASSERT_NOT_NULL(gWpaSupp, SWL_RC_INVALID_PARAM, ME, "No glob hapd ctx");
+    char grpName[128] = {0};
+    swl_str_catFormat(grpName, sizeof(grpName), "%s-%s", WPASUPP_CMD, pRad->vendor->name);
+    rc = wld_secDmnGrp_init(&gWpaSupp->pGlobalDmnGrp, WPASUPP_CMD, NULL, grpName);
+    wld_secDmnGrp_setEvtHandlers(gWpaSupp->pGlobalDmnGrp, NULL, pRad->vendor);
+    return rc;
+}

@@ -104,7 +104,7 @@ const char* cstr_EndPoint_status[] = {"Disabled", "Enabled", "Error_Misconfigure
 /* Possible Endpoint ConnectionStatus values */
 const char* cstr_EndPoint_connectionStatus[] = {"Disabled", "Idle", "Discovering", "Connecting",
     "WPS_Pairing", "WPS_PairingDone", "WPS_Timeout", "Connected", "Disconnected", "Error",
-    "Error_Misconfigured", NULL};
+    "Error_Misconfigured", "Passive", NULL};
 
 /* Possible Endpoint LastError values */
 const char* cstr_EndPoint_lastError[] = {"None", "SSID_Not_Found", "Invalid_PassPhrase",
@@ -142,6 +142,39 @@ int32_t wld_endpoint_isProfileIdentical(T_EndPointProfile* currentProfile, T_End
     ASSERT_TRUE((currentProfile->secModeEnabled == newProfile->secModeEnabled), LFALSE, ME, "secModeEnabled not identical");
 
     return LTRUE;
+}
+
+static bool s_isSecurityModeMloCompliant(swl_security_apMode_e secMode) {
+    switch(secMode) {
+    case SWL_SECURITY_APMODE_WPA2_WPA3_P:
+    case SWL_SECURITY_APMODE_WPA3_P:
+    case SWL_SECURITY_APMODE_WPA2_WPA3_E:
+    case SWL_SECURITY_APMODE_WPA3_E:
+        return true;
+        break;
+    default:
+        break;
+    }
+    return false;
+}
+
+bool wld_endpoint_isProfileMloCompliant(T_EndPointProfile* currentProfile, T_EndPointProfile* newProfile) {
+    ASSERTS_NOT_NULL(currentProfile, false, ME, "currentProfile is NULL");
+    ASSERTS_NOT_NULL(newProfile, false, ME, "newProfile is NULL");
+
+    if(memcmp(currentProfile->BSSID, &wld_ether_null, ETHER_ADDR_LEN) != 0) {
+        if(memcmp(currentProfile->BSSID, newProfile->BSSID, ETHER_ADDR_LEN) != 0) {
+            return false;
+        }
+    }
+
+    ASSERT_TRUE(swl_str_matches(currentProfile->SSID, newProfile->SSID), false, ME, "SSID not identical");
+    ASSERT_TRUE(swl_str_matches(currentProfile->keyPassPhrase, newProfile->keyPassPhrase), false, ME, "keyPassPhrase not identical");
+    ASSERT_TRUE(swl_str_matches(currentProfile->saePassphrase, newProfile->saePassphrase), false, ME, "saePassphrase not identical");
+    ASSERT_TRUE(s_isSecurityModeMloCompliant(currentProfile->secModeEnabled), false, ME, "invalid security");
+    ASSERT_TRUE(s_isSecurityModeMloCompliant(newProfile->secModeEnabled), false, ME, "invalid security");
+
+    return true;
 }
 
 /**
@@ -1195,6 +1228,10 @@ void syncData_EndPoint2OBJ(T_EndPoint* pEP) {
 
 void wld_endpoint_setConnectionStatus(T_EndPoint* pEP, wld_epConnectionStatus_e connectionStatus, wld_epError_e error) {
     wld_intfStatus_e status = APSTI_ENABLED;
+    swl_mlo_role_e mldRole = SWL_MLO_ROLE_NONE;
+    if(pEP->pSSID != NULL) {
+        mldRole = pEP->pSSID->mldRole;
+    }
     if(connectionStatus == EPCS_ERROR) {
         status = APSTI_ERROR;
     } else if(connectionStatus == EPCS_DISABLED) {
@@ -1203,10 +1240,10 @@ void wld_endpoint_setConnectionStatus(T_EndPoint* pEP, wld_epConnectionStatus_e 
 
     bool connected = (connectionStatus == EPCS_CONNECTED);
 
-    SAH_TRACEZ_INFO(ME, "%s: set status connStat %u(%u) err %u stat %u(%u) conn %u",
+    SAH_TRACEZ_INFO(ME, "%s: set status connStat %u(%u) err %u stat %u(%u) conn %u, mlo %s",
                     pEP->alias,
                     connectionStatus, pEP->connectionStatus,
-                    error, status, pEP->status, connected);
+                    error, status, pEP->status, connected, swl_mlo_role_str[mldRole]);
 
     if(connected && (pEP->currentProfile != NULL) && !swl_str_isEmpty(pEP->currentProfile->SSID)) {
         //update enpoint's SSID  with the current connected profile.
@@ -1218,9 +1255,8 @@ void wld_endpoint_setConnectionStatus(T_EndPoint* pEP, wld_epConnectionStatus_e 
     s_setProfileStatus(pEP->currentProfile);
     s_setMultiApInfo(pEP);
 
-    if(!connected && wld_endpoint_isReady(pEP)) {
-        //We are not connected, but we should be. Start the reconnection
-        //timer.
+    if(!connected && wld_endpoint_isReady(pEP) && (mldRole != SWL_MLO_ROLE_AUXILIARY) && (connectionStatus != EPCS_PASSIVE)) {
+        //We are not connected, but we should be. Start the reconnection timer.
 
         uint32_t targetInterval = (previousStatus == EPCS_CONNECTED) ? pEP->reconnectDelay * 1000 : pEP->reconnectInterval * 1000;
         amxp_timer_state_t timerState = amxp_timer_get_state(pEP->reconnectTimer);

@@ -63,39 +63,15 @@
 #include "wld.h"
 #include "wld_mld.h"
 #include "wld_ssid.h"
+#include "wld_bStaMld.h"
 #include "wld_util.h"
 #include "wld_radioOperatingStandards.h"
 #include "wld_chanmgt.h"
 #include "wld_eventing.h"
 #include "wld_apMld.h"
+#include "wld_epMld.h"
 
 #define ME "mld"
-
-typedef struct {
-    wld_ssidType_e type;
-    amxc_llist_t mlds;
-} wld_mldGroup_t;
-
-struct wld_mldMgr {
-    bool init;
-    wld_mldGroup_t groups[WLD_SSID_TYPE_MAX];
-};
-
-typedef struct {
-    amxc_llist_it_t it;
-    uint8_t unit;
-    amxc_llist_t links;
-    wld_mldGroup_t* pGroup;
-    wld_mldLink_t* pPrimLink;
-} wld_mld_t;
-
-struct wld_mldLink {
-    amxc_llist_it_t it;
-    T_SSID* pSSID;
-    int16_t linkId;
-    wld_mld_t* pMld;
-    bool configured;
-};
 
 static const char* sGroupNames[WLD_SSID_TYPE_MAX] = {"UNKNOWN", "APMLD", "STAMLD"};
 
@@ -242,10 +218,10 @@ static wld_mldLink_t* s_takeLink(wld_mldLink_t* pLink) {
         if(amxc_llist_is_empty(&pMld->links)) {
             wld_mldGroup_t* pGroup = pMld->pGroup;
             uint8_t unit = pMld->unit;
-            s_deinitMld(pMld);
             if(pGroup != NULL) {
-                s_sendChangeEvent(WLD_MLD_EVT_DEL, pGroup->type, unit, pLink->pSSID);
+                s_sendChangeEvent(WLD_MLD_EVT_DEL, pGroup->type, pMld->unit, pLink->pSSID);
             }
+            s_deinitMld(pMld);
         }
     }
     return pLink;
@@ -320,6 +296,23 @@ swl_rc_ne wld_mld_deinitMgr(wld_mldMgr_t** ppMgr) {
     free(pMgr);
     *ppMgr = NULL;
     return SWL_RC_OK;
+}
+
+wld_mld_t* wld_mld_getMldByUnit(wld_ssidType_e mldType, int32_t mldUnit) {
+    ASSERTS_TRUE(mldType < WLD_SSID_TYPE_MAX, NULL, ME, "Invalid mldType %d", mldType);
+    ASSERTS_TRUE(mldUnit >= 0, NULL, ME, "Invalid mldUnit %d", mldUnit);
+    T_Radio* pRad = NULL;
+    wld_for_eachRad(pRad) {
+        if(pRad && pRad->vendor && pRad->vendor->pMldMgr) {
+            wld_mldGroup_t* pGroup = s_findGroupInMgr(pRad->vendor->pMldMgr, mldType);
+            if(pGroup) {
+                wld_mld_t* pMld = NULL;
+                s_findMldInGroup(pGroup, mldUnit, &pMld, NULL);
+                return pMld;
+            }
+        }
+    }
+    return NULL;
 }
 
 wld_mldLink_t* wld_mld_registerLink(T_SSID* pSSID, int32_t unit) {
@@ -554,6 +547,9 @@ bool wld_mld_isLinkUsable(wld_mldLink_t* pLink) {
     }
     if(wld_ssid_getType(pLink->pSSID) == WLD_SSID_TYPE_AP) {
         return wld_apMld_hasSharedConnectionConf(pLink->pSSID->AP_HOOK);
+    }
+    if(wld_ssid_getType(pLink->pSSID) == WLD_SSID_TYPE_EP) {
+        return wld_epMld_hasSharedConnectionConf(pLink->pSSID->ENDP_HOOK);
     }
     return true;
 }

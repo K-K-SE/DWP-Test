@@ -74,6 +74,7 @@
 #include "wld/wld_eventing.h"
 #include "wifiGen_rad.h"
 #include "wifiGen_hapd.h"
+#include "wifiGen_wpaSupp.h"
 #include "wifiGen_events.h"
 #include "wifiGen_fsm.h"
 
@@ -613,6 +614,7 @@ int wifiGen_rad_supports(T_Radio* pRad, char* buf _UNUSED, int bufsize _UNUSED) 
     pRad->m_multiAPTypesSupported = M_MULTIAP_ALL;
 
     wifiGen_hapd_initGlobDmnCap(pRad);
+    wifiGen_wpaSupp_initGlobDmnCap(pRad);
 
     /* First time force full config */
     pRad->fsmRad.FSM_SyncAll = TRUE;
