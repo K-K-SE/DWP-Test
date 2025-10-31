@@ -51,6 +51,9 @@ ifneq ($(CONFIG_SAH_SERVICES_PWHM_DISABLE_PERSIST),y)
 	$(INSTALL) -d -m 0755 $(DEST)//etc/amx/wld/wld_defaults
 	$(INSTALL) -D -p -m 0644 odl/wld_defaults/* $(DEST)/etc/amx/wld/wld_defaults/
 endif
+ifneq ($(CONFIG_SAH_SERVICES_PWHM_DISABLE_PERSIST),y)
+	$(INSTALL) -D -p -m 0644 odl/wld_pcm.odl $(DEST)/etc/amx/wld/wld_pcm.odl
+endif
 ifeq ($(CONFIG_SAH_SERVICES_PWHM_DISABLE_PERSIST),y)
 	$(INSTALL) -d -m 0755 $(DEST)//etc/amx/wld/wld_defaults
 	$(INSTALL) -D -p -m 0644 odl/wld_defaults_empty/* $(DEST)/etc/amx/wld/wld_defaults/
@@ -95,6 +98,9 @@ ifneq ($(CONFIG_SAH_SERVICES_PWHM_DISABLE_PERSIST),y)
 	$(INSTALL) -d -m 0755 $(PKGDIR)//etc/amx/wld/wld_defaults
 	$(INSTALL) -D -p -m 0644 odl/wld_defaults/* $(PKGDIR)/etc/amx/wld/wld_defaults/
 endif
+ifneq ($(CONFIG_SAH_SERVICES_PWHM_DISABLE_PERSIST),y)
+	$(INSTALL) -D -p -m 0644 odl/wld_pcm.odl $(PKGDIR)/etc/amx/wld/wld_pcm.odl
+endif
 ifeq ($(CONFIG_SAH_SERVICES_PWHM_DISABLE_PERSIST),y)
 	$(INSTALL) -d -m 0755 $(PKGDIR)//etc/amx/wld/wld_defaults
 	$(INSTALL) -D -p -m 0644 odl/wld_defaults_empty/* $(PKGDIR)/etc/amx/wld/wld_defaults/
@@ -135,6 +141,9 @@ doc:
 	$(eval ODLFILES += odl/wld_accesspoint.odl)
 	$(eval ODLFILES += odl/wld_endpoint.odl)
 	$(eval ODLFILES += odl/01_device-wifi_pwhm_mapping.odl)
+ifneq ($(CONFIG_SAH_SERVICES_PWHM_DISABLE_PERSIST),y)
+	$(eval ODLFILES += odl/wld_pcm.odl)
+endif
 
 	mkdir -p output/xml
 	mkdir -p output/html
