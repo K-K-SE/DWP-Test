@@ -64,6 +64,7 @@
 #include "wld_util.h"
 #include "wld_wps.h"
 #include "wld_endpoint.h"
+#include "wld/wld_ssid.h"
 #include "swl/map/swl_mapCharFmt.h"
 #include "wld_wpaSupp_cfgManager.h"
 #include "wld_wpaSupp_cfgManager_priv.h"
@@ -75,6 +76,39 @@ static const char* wld_wpsConfigMethods[] = { "usba", "ethernet", "label", "disp
     "nfc_interface", "push_button", "keypad", "virtual_display", "physical_display", "virtual_push_button",
     "physical_push_button", "PIN",
     0};
+
+static void s_addMLOFreqCandidates(T_EndPoint* pEP, char* freqListStr, size_t freqListStrBufSize, const char* sep) {
+    ASSERTS_NOT_NULL(pEP, , ME, "NULL");
+    ASSERTS_NOT_NULL(freqListStr, , ME, "NULL");
+    ASSERTS_NOT_EQUALS(freqListStrBufSize, 0, , ME, "Invalid length");
+
+    T_Radio* pRad = pEP->pRadio;
+    wld_rad_printFreqsWithSep(pRad, freqListStr, freqListStrBufSize, sep);
+
+    T_SSID* pSSID = pEP->pSSID;
+    ASSERTS_NOT_NULL(pSSID, , ME, "NULL");
+    ASSERTS_NOT_EQUALS(pSSID->mldUnit, -1, , ME, "Invalid mldUnit");
+
+    T_Radio* tmpRad = NULL;
+    wld_for_eachRad(tmpRad) {
+        if(tmpRad == pRad) {
+            continue;
+        }
+        T_EndPoint* tmpEp = NULL;
+        wld_rad_forEachEp(tmpEp, tmpRad) {
+            if(tmpEp == pEP) {
+                continue;
+            }
+
+            T_SSID* tmpSSID = tmpEp->pSSID;
+            if((tmpSSID == NULL) || (tmpSSID->mldUnit != pSSID->mldUnit)) {
+                continue;
+            }
+
+            wld_rad_printFreqsWithSep(tmpRad, freqListStr, freqListStrBufSize, sep);
+        }
+    }
+}
 
 /**
  * @brief set the global configuration of the wpa_supplicant
@@ -117,18 +151,6 @@ static swl_rc_ne s_setWpaSuppGlobalConfig(T_EndPoint* pEP, wld_wpaSupp_config_t*
        ((epProfile->secModeEnabled == SWL_SECURITY_APMODE_WPA2_WPA3_P) ||
         (epProfile->secModeEnabled == SWL_SECURITY_APMODE_WPA3_P))) {
         swl_mapChar_add(global, "sae_pwe", "2");
-    }
-
-    char freqListStr[320] = {'\0'};
-    for(int i = 0; i < pRad->nrPossibleChannels; i++) {
-        uint32_t freqMHz = 0;
-        swl_chanspec_t chanspec = SWL_CHANSPEC_NEW(pRad->possibleChannels[i], SWL_BW_20MHZ, pRad->operatingFrequencyBand);
-        if((SWL_RC_OK == swl_chanspec_channelToMHz(&chanspec, &freqMHz))) {
-            swl_strlst_catFormat(freqListStr, sizeof(freqListStr), " ", "%d", freqMHz);
-        }
-    }
-    if(!swl_str_isEmpty(freqListStr)) {
-        swl_mapChar_add(global, "freq_list", freqListStr);
     }
 
     return SWL_RC_OK;
@@ -185,6 +207,13 @@ static swl_rc_ne s_setWpaSuppNetworkConfig(T_EndPoint* pEP, wld_wpaSupp_config_t
     ASSERT_FALSE(ret, SWL_RC_ERROR, ME, "empty SSID");
 
     swl_mapChar_add(network, "scan_ssid", "1");
+
+    char freqListStr[1024] = {'\0'};
+    s_addMLOFreqCandidates(pEP, freqListStr, sizeof(freqListStr), " ");
+    if(!swl_str_isEmpty(freqListStr)) {
+        swl_mapChar_add(network, "freq_list", freqListStr);
+    }
+
     char ssid[SSID_NAME_LEN + 2] = {0};
     swl_str_catFormat(ssid, sizeof(ssid), "\"%s\"", epProfile->SSID);
     swl_mapChar_add(network, "ssid", ssid);

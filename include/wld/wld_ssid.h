@@ -99,4 +99,9 @@ bool wld_ssid_hasMloSupport(T_SSID* pSSID);
 
 
 void wld_ssid_dbgTriggerSync(T_SSID* pSSID);
+void wld_ssid_setMLDRole(T_SSID* pSSID, swl_mlo_role_e mldRole);
+void wld_ssid_setMLDLinkID(T_SSID* pSSID, int16_t mldLinkId);
+int16_t wld_ssid_getMLDLinkID(T_SSID* pSSID);
+bool wld_ssid_hasValidMLDLinkID(T_SSID* pSSID);
+
 #endif /* __WLD_SSID_H__ */
