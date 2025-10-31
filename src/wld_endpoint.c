@@ -104,7 +104,7 @@ const char* cstr_EndPoint_status[] = {"Disabled", "Enabled", "Error_Misconfigure
 /* Possible Endpoint ConnectionStatus values */
 const char* cstr_EndPoint_connectionStatus[] = {"Disabled", "Idle", "Discovering", "Connecting",
     "WPS_Pairing", "WPS_PairingDone", "WPS_Timeout", "Connected", "Disconnected", "Error",
-    "Error_Misconfigured", NULL};
+    "Error_Misconfigured", "Passive", NULL};
 
 /* Possible Endpoint LastError values */
 const char* cstr_EndPoint_lastError[] = {"None", "SSID_Not_Found", "Invalid_PassPhrase",
@@ -1195,6 +1195,10 @@ void syncData_EndPoint2OBJ(T_EndPoint* pEP) {
 
 void wld_endpoint_setConnectionStatus(T_EndPoint* pEP, wld_epConnectionStatus_e connectionStatus, wld_epError_e error) {
     wld_intfStatus_e status = APSTI_ENABLED;
+    swl_mlo_role_e mldRole = SWL_MLO_ROLE_NONE;
+    if(pEP->pSSID != NULL) {
+        mldRole = pEP->pSSID->mldRole;
+    }
     if(connectionStatus == EPCS_ERROR) {
         status = APSTI_ERROR;
     } else if(connectionStatus == EPCS_DISABLED) {
@@ -1203,10 +1207,10 @@ void wld_endpoint_setConnectionStatus(T_EndPoint* pEP, wld_epConnectionStatus_e 
 
     bool connected = (connectionStatus == EPCS_CONNECTED);
 
-    SAH_TRACEZ_INFO(ME, "%s: set status connStat %u(%u) err %u stat %u(%u) conn %u",
+    SAH_TRACEZ_INFO(ME, "%s: set status connStat %u(%u) err %u stat %u(%u) conn %u, mlo %s",
                     pEP->alias,
                     connectionStatus, pEP->connectionStatus,
-                    error, status, pEP->status, connected);
+                    error, status, pEP->status, connected, swl_mlo_role_str[mldRole]);
 
     if(connected && (pEP->currentProfile != NULL) && !swl_str_isEmpty(pEP->currentProfile->SSID)) {
         //update enpoint's SSID  with the current connected profile.
@@ -1218,9 +1222,8 @@ void wld_endpoint_setConnectionStatus(T_EndPoint* pEP, wld_epConnectionStatus_e 
     s_setProfileStatus(pEP->currentProfile);
     s_setMultiApInfo(pEP);
 
-    if(!connected && wld_endpoint_isReady(pEP)) {
-        //We are not connected, but we should be. Start the reconnection
-        //timer.
+    if(!connected && wld_endpoint_isReady(pEP) && (mldRole != SWL_MLO_ROLE_AUXILIARY) && (connectionStatus != EPCS_PASSIVE)) {
+        //We are not connected, but we should be. Start the reconnection timer.
 
         uint32_t targetInterval = (previousStatus == EPCS_CONNECTED) ? pEP->reconnectDelay * 1000 : pEP->reconnectInterval * 1000;
         amxp_timer_state_t timerState = amxp_timer_get_state(pEP->reconnectTimer);

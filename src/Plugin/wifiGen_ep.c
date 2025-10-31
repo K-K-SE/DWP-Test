@@ -248,6 +248,43 @@ swl_rc_ne wifiGen_ep_connStatus(T_EndPoint* pEP, wld_epConnectionStatus_e* pConn
     return SWL_RC_OK;
 }
 
+swl_rc_ne wifiGen_ep_setMldUnit(T_EndPoint* pEP) {
+    ASSERT_NOT_NULL(pEP, SWL_RC_INVALID_PARAM, ME, "NULL");
+    T_SSID* pSSID = pEP->pSSID;
+    ASSERT_NOT_NULL(pSSID, SWL_RC_INVALID_PARAM, ME, "NULL");
+    T_Radio* pRad = pEP->pRadio;
+    ASSERT_NOT_NULL(pRad, SWL_RC_INVALID_PARAM, ME, "NULL");
+    ASSERTI_TRUE(wld_rad_isMloCapable(pRad), SWL_RC_OK, ME, "%s: not mlo capable", pRad->Name);
+    SAH_TRACEZ_INFO(ME, "%s: applying MLDUnit %d", pEP->alias, pEP->pSSID->mldUnit);
+    setBitLongArray(pEP->fsm.FSM_BitActionArray, FSM_BW, GEN_FSM_STOP_WPASUPP);
+    setBitLongArray(pEP->fsm.FSM_BitActionArray, FSM_BW, GEN_FSM_START_WPASUPP);
+    wld_rad_doCommitIfUnblocked(pEP->pRadio);
+
+    // MLDUnit has changed, update all other endpoints.
+    T_Radio* tmpRad = NULL;
+    wld_for_eachRad(tmpRad) {
+        if(tmpRad == pRad) {
+            continue;
+        }
+        T_EndPoint* tmpEp = NULL;
+        wld_rad_forEachEp(tmpEp, tmpRad) {
+            if(tmpEp == pEP) {
+                continue;
+            }
+            T_SSID* tmpSSID = tmpEp->pSSID;
+            if(tmpSSID == NULL) {
+                continue;
+            }
+
+            setBitLongArray(tmpEp->fsm.FSM_BitActionArray, FSM_BW, GEN_FSM_STOP_WPASUPP);
+            setBitLongArray(tmpEp->fsm.FSM_BitActionArray, FSM_BW, GEN_FSM_START_WPASUPP);
+            wld_rad_doCommitIfUnblocked(tmpEp->pRadio);
+        }
+    }
+
+    return SWL_RC_OK;
+}
+
 /**
  * @brief wifiGen_ep_wpsStart
  *

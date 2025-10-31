@@ -337,6 +337,8 @@ typedef enum {
     EPCS_DISCONNECTED,
     EPCS_ERROR,
     EPCS_ERROR_MISCONFIGURED,
+    EPCS_PASSIVE,
+    EPCS_MAX
 } wld_epConnectionStatus_e;
 
 extern const char* cstr_EndPoint_lastError[];
@@ -1729,7 +1731,9 @@ struct S_SSID {
     bool syncEnableToIntf;                    /* Whether the sync should be SSID to intf (true) or other way (false)*/
     int32_t bssIndex;                         /* interface creation order among all radio's interfaces */
     int32_t mldUnit;                          /* the index in which "mld unit" this SSID is located */
+    swl_mlo_role_e mldRole;                   /* The current active MLO Role for this interface. */
     wld_autoMacSrc_e autoMacSrc;              /* auto generated mac source: from radio (/or dummy) base mac, or statically learned from driver */
+    int16_t mldLinkId;                        /* The Link Index of this interface in the MLD. */
     uint32_t autoMacRefIndex;                 /* mac address offset from source base mac */
     char customNetDevName[IFNAMSIZ];          /* custom interface name set by dm conf */
     bool initDone;                            /* Whether this SSID is properly initialized, and ready for configuration */
@@ -1813,7 +1817,50 @@ typedef struct {
     swl_trl_e emlsrEnable;
     swl_trl_e strEnable;
     swl_trl_e nstrEnable;
-} wld_apMldCfg_t;
+} wld_mldCfg_t;
+
+/**
+ * @brief Group of MLD instances per SSID type.
+ */
+typedef struct {
+    wld_ssidType_e type;              /* SSID type this group belongs to (e.g. AP or STA) */
+    amxc_llist_t mlds;                /* List of MLD instances registered under this group */
+} wld_mldGroup_t;
+
+/**
+ * @brief Global MLD manager tracking all MLD groups.
+ */
+struct wld_mldMgr {
+    bool init;                                /* Initialization flag */
+    wld_mldGroup_t groups[WLD_SSID_TYPE_MAX]; /* Groups for each SSID type */
+};
+
+/**
+ * @brief Structure representing a Multi-Link Device (MLD).
+ */
+struct wld_mld {
+    amxc_llist_it_t it;
+    amxd_object_t* object;
+    uint8_t unit;                 /* Unique MLD unit identifier */
+    amxc_llist_t links;           /* List of affiliated links belonging to this MLD */
+    wld_mldGroup_t* pGroup;       /* Back pointer to parent group */
+    wld_mldLink_t* pPrimLink;     /* Primary link for this MLD */
+    wld_mldCfg_t Cfg;
+    amxd_object_t* pBus;
+    wld_mldCfg_t bStaMldCfg;
+};
+
+/**
+ * @brief Structure representing an individual link within an MLD.
+ */
+struct wld_mldLink {
+    amxc_llist_it_t it;
+    amxd_object_t* AffObj;
+    T_SSID* pSSID;                /* Pointer to SSID object associated with this link */
+    int16_t linkId;               /* Link identifier */
+    wld_mld_t* pMld;              /* Back pointer to parent MLD */
+    bool configured;              /* Indicates whether link has been configured */
+};
 
 struct S_ACCESSPOINT {
     int debug;                       /* FIX ME */
@@ -1946,7 +1993,7 @@ struct S_ACCESSPOINT {
     uint32_t lastDevIndex;
     wld_extMod_dataList_t extDataList;        /* list of extention data for non-chipset vendor modules */
     amxc_llist_t llIntfWds;                   /* list of wds interface related to this VAP (wld_wds_intf_t) */
-    wld_apMldCfg_t mldCfg;                    /* MLD config options */
+    wld_mldCfg_t mldCfg;                      /* MLD config options */
 };
 
 typedef struct SWL_PACKED {
@@ -2644,6 +2691,11 @@ typedef struct S_CWLD_FUNC_TABLE {
     PFN_WENDPOINT_SET_MAC_ADDR mfn_wendpoint_set_mac_address;          /**< Set Mac address on an endpoint interface */
     PFN_WENDPOINT_UPDATE mfn_wendpoint_update;                         /**< Update endpoint with new configuration */
     PFN_WEP_STATUS mfn_wendpoint_status;
+
+    /**
+     * Notify set of mldUnit
+     */
+    swl_rc_ne (* mfn_wendpoint_setMldUnit)(T_EndPoint* pEP);
 
     swl_rc_ne (* mfn_wendpoint_sendManagementFrame)(T_EndPoint* pEP, swl_80211_mgmtFrameControl_t* fc, swl_macBin_t* sta, swl_bit8_t* data, size_t dataLen, swl_chanspec_t* chanspec);
 
