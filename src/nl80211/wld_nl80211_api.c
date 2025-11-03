@@ -814,6 +814,25 @@ swl_rc_ne wld_nl80211_setTxPowerLimited(wld_nl80211_state_t* state, uint32_t ifI
     return s_setTxPower(state, ifIndex, NL80211_TX_POWER_LIMITED, dbm);
 }
 
+swl_rc_ne wld_nl80211_set_TID_to_link_map(wld_nl80211_state_t* state, uint32_t ifIndex, const uint16_t dlink[8], const uint16_t ulink[8]) {
+    SAH_TRACEZ_IN(ME);
+
+    ASSERTS_NOT_NULL(state, SWL_RC_INVALID_PARAM, ME, "NULL state");
+    ASSERTS_NOT_NULL(dlink, SWL_RC_INVALID_PARAM, ME, "NULL dlink array");
+    ASSERTS_NOT_NULL(ulink, SWL_RC_INVALID_PARAM, ME, "NULL ulink array");
+
+    NL_ATTRS(attribs,
+             ARR(NL_ATTR_DATA(NL80211_ATTR_MLO_TTLM_DLINK, 16, dlink),
+                 NL_ATTR_DATA(NL80211_ATTR_MLO_TTLM_ULINK, 16, ulink)));
+
+    swl_rc_ne rc = wld_nl80211_sendCmdSyncWithAck(state, NL80211_CMD_SET_TID_TO_LINK_MAPPING, 0, ifIndex, &attribs);
+
+    NL_ATTRS_CLEAR(&attribs);
+
+    SAH_TRACEZ_OUT(ME);
+    return rc;
+}
+
 swl_rc_ne wld_nl80211_getTxPower(wld_nl80211_state_t* state, uint32_t ifIndex, int32_t* dbm) {
     wld_nl80211_ifaceInfo_t ifaceInfo;
     swl_rc_ne rc = wld_nl80211_getInterfaceInfo(state, ifIndex, &ifaceInfo);

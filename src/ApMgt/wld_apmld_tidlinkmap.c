@@ -74,6 +74,8 @@
 #include "Utils/wld_autoCommitMgr.h"
 #include "swl/swl_assert.h"
 #include "swl/swl_string.h"
+#include "wld_nl80211_api.h"
+#include "wld_nl80211_core.h"
 
 #define ME "apTtlm"
 
@@ -250,6 +252,145 @@ exit:
     return status;
 }
 
+static uint16_t s_linkIdsToBitMap(uint32_t* linkIDs, size_t count) {
+    uint16_t bitMap = 0;
+
+    for(size_t i = 0; i < count; i++) {
+        if(linkIDs[i] < 16) {
+            bitMap |= (1 << linkIDs[i]);
+        }
+    }
+
+    return bitMap;
+}
+
+static uint16_t s_getAvailableLinksBitMap(wld_mld_t* pMld) {
+    uint16_t available = 0;
+
+    ASSERT_NOT_NULL(pMld, 0, ME, "NULL");
+
+    amxc_llist_for_each(it, &pMld->links) {
+        wld_mldLink_t* link = amxc_llist_it_get_data(it, wld_mldLink_t, it);
+
+        if(link && (link->linkId >= 0) && (link->linkId < 16)) {
+            available |= (1 << link->linkId);
+        }
+    }
+
+    SAH_TRACEZ_INFO(ME, "Available links bitmap: 0x%04x", available);
+    return available;
+}
+
+static bool s_isEntryValidForDriver(wld_tidLinkMap_t* entry) {
+    if(!entry->enable) {
+        SAH_TRACEZ_WARNING(ME, "Entry Disabled");
+        return false;
+    }
+
+    if(entry->tid > MAX_TID_VALUE) {
+        SAH_TRACEZ_WARNING(ME, "Invalid TID %u", entry->tid);
+        return false;
+    }
+
+    if(!entry->direction || (strlen(entry->direction) == 0)) {
+        SAH_TRACEZ_WARNING(ME, "TID %u: Direction not set", entry->tid);
+        return false;
+    }
+
+    if((entry->linkIDCount == 0) || !entry->linkIDs) {
+        SAH_TRACEZ_WARNING(ME, "TID %u %s: No LinkIDs",
+                           entry->tid, entry->direction);
+        return false;
+    }
+
+    return true;
+}
+
+static int s_pushTIDLinkMapToDriver(wld_mld_t* pMld) {
+    SAH_TRACEZ_IN(ME);
+
+    ASSERTS_NOT_NULL(pMld, -1, ME, "NULL MLD");
+    ASSERTS_NOT_NULL(pMld->pPrimLink, -1, ME, "NULL Primary Link");
+
+    int32_t ifIndex = wld_mld_getPrimaryLinkIfIndex(pMld->pPrimLink);
+
+    uint16_t availableLinks = s_getAvailableLinksBitMap(pMld);
+    if(availableLinks == 0) {
+        SAH_TRACEZ_WARNING(ME, "No links available in MLD");
+    }
+
+    uint16_t dlink[8] = {0};
+    uint16_t ulink[8] = {0};
+    uint32_t validCount = 0;
+    uint32_t skippedCount = 0;
+
+    amxc_llist_for_each(it, &pMld->tidLinkMapList) {
+        wld_tidLinkMap_t* entry = amxc_llist_it_get_data(it, wld_tidLinkMap_t, it);
+
+        if(!s_isEntryValidForDriver(entry)) {
+            skippedCount++;
+            SAH_TRACEZ_WARNING(ME, "Ignoring Invalid/Disabled entry");
+            continue;
+        }
+
+        uint16_t configuredBitMap = s_linkIdsToBitMap(entry->linkIDs, entry->linkIDCount);
+
+        SAH_TRACEZ_INFO(ME, "Entry: TID=%u Direction=%s LinkIDs=0x%04x", entry->tid, entry->direction, configuredBitMap);
+
+        uint16_t validBitMap = configuredBitMap & availableLinks;
+
+        if(validBitMap != configuredBitMap) {
+            SAH_TRACEZ_INFO(ME,
+                            "TID %u %s: Some links not available (configured=0x%04x, available=0x%04x, using=0x%04x)",
+                            entry->tid, entry->direction,
+                            configuredBitMap, availableLinks, validBitMap);
+        }
+
+        if(validBitMap == 0) {
+            skippedCount++;
+            SAH_TRACEZ_WARNING(ME, "TID %u %s: No valid links available, ignoring",
+                               entry->tid, entry->direction);
+            continue;
+        }
+
+        validCount++;
+
+        if(swl_str_matchesIgnoreCase(entry->direction, "Uplink")) {
+            ulink[entry->tid] |= validBitMap;
+            SAH_TRACEZ_INFO(ME, " Uplink: TID %u = 0x%04x", entry->tid, validBitMap);
+        } else if(swl_str_matchesIgnoreCase(entry->direction, "Downlink")) {
+            dlink[entry->tid] |= validBitMap;
+            SAH_TRACEZ_INFO(ME, " Downlink: TID %u = 0x%04x", entry->tid, validBitMap);
+        }
+    }
+
+    SAH_TRACEZ_INFO(ME, "TTLM Downlink: [0x%04x,0x%04x,0x%04x,0x%04x,0x%04x,0x%04x,0x%04x,0x%04x]",
+                    dlink[0], dlink[1], dlink[2], dlink[3],
+                    dlink[4], dlink[5], dlink[6], dlink[7]);
+
+    SAH_TRACEZ_INFO(ME, "TTLM Uplink: [0x%04x,0x%04x,0x%04x,0x%04x,0x%04x,0x%04x,0x%04x,0x%04x]",
+                    ulink[0], ulink[1], ulink[2], ulink[3],
+                    ulink[4], ulink[5], ulink[6], ulink[7]);
+
+    wld_nl80211_state_t* state = wld_nl80211_getSharedState();
+    if(state == NULL) {
+        SAH_TRACEZ_ERROR(ME, "Failed to get nl80211 shared state");
+        return -1;
+    }
+
+    swl_rc_ne rc = wld_nl80211_set_TID_to_link_map(state, (uint32_t) ifIndex, dlink, ulink);
+
+    if(rc == SWL_RC_OK) {
+        SAH_TRACEZ_INFO(ME, "Successfully pushed TTLM to Driver");
+        SAH_TRACEZ_OUT(ME);
+        return 0;
+    } else {
+        SAH_TRACEZ_ERROR(ME, "Failed to push TTLM");
+        SAH_TRACEZ_OUT(ME);
+        return -1;
+    }
+}
+
 static void s_addTIDLinkMap_oaf(void* priv _UNUSED, amxd_object_t* object, const amxc_var_t* const intialParamValues _UNUSED) {
     SAH_TRACEZ_IN(ME);
 
@@ -300,6 +441,15 @@ static void s_setTIDLinkMapConf_ocf(void* priv _UNUSED, amxd_object_t* object, c
         }
         free(valStr);
     }
+
+    amxd_object_t* parentObj = amxd_object_get_parent(amxd_object_get_parent(object));
+    wld_mld_t* pMld = (wld_mld_t*) parentObj->priv;
+
+    if(pMld != NULL) {
+        SAH_TRACEZ_INFO(ME, "Configuration changed, pushing to driver");
+        s_pushTIDLinkMapToDriver(pMld);
+    }
+
     SAH_TRACEZ_OUT(ME);
 }
 
@@ -349,7 +499,18 @@ amxd_status_t _wld_apMld_tidLinkMap_delInst_odf(amxd_object_t* object,
     object->priv = NULL;
     ASSERT_NOT_NULL(pEntry, status, ME, "No internal TIDLinkMap context found for the instance");
 
+    amxd_object_t* tidLinkMapTemplate = amxd_object_get_parent(object);
+    amxd_object_t* pMldInstance = amxd_object_get_parent(tidLinkMapTemplate);
+    wld_mld_t* pMld = (wld_mld_t*) pMldInstance->priv;
+
+    SAH_TRACEZ_WARNING(ME, "Deleting TIDLinkMap entry: TID=%u Direction=%s", pEntry->tid, pEntry->direction);
+
     s_cleanupTIDLinkMapEntry(pEntry);
+
+    if(pMld != NULL) {
+        SAH_TRACEZ_INFO(ME, "Entry Deleted, re-pushing remaining entries");
+        s_pushTIDLinkMapToDriver(pMld);
+    }
 
     SAH_TRACEZ_OUT(ME);
     return status;
