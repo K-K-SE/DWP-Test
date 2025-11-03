@@ -1434,6 +1434,13 @@ define probelist_t{
 		*/
 		%read-only string EhtPhyCapabilitiesStr;
 
+                /**
+                 * Radio 802.11be EHT(Extremely High Throughput) Operation IE, raw values, in base64 as per the Tr181 Spec.
+                 */
+		%read-only string CurrentEhtOperatingIE;
+
+		htable getEHTOperations();
+
 		/** <p> Indicates if Reduced Interframe Space is enabled.</p>
 		 * Default = keep the current mode
 		 * Auto = let the driver to manage the RIFS
