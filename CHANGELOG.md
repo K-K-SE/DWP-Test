@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.35.2 - 2025-11-03(09:25:12 +0000)
+
+### Other
+
+- - Fix odl file not installed
+
 ## Release sah-next_v7.35.1 - 2025-10-30(18:00:15 +0000)
 
 ### Other
