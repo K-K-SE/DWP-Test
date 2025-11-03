@@ -4,33 +4,29 @@
         "notification": "dm:object-changed",
         "eobject": "WiFi.AccessPoint.[wlan1].AssociatedDevice.[1].",
         "parameters": {
-            "Active": {
-                "from": false,
-                "to": true
-            },
             "AssociationTime": {
                 "from": "0001-01-01T00:00:00Z",
                 "to": "2022-01-01T00:00:12Z"
             },
-            "PairwiseCipher": {
-                "from": "",
-                "to": "000FAC00"
+            "Active": {
+                "from": false,
+                "to": true
             },
             "PairwiseAKM": {
                 "from": "",
                 "to": "000FAC00"
             },
-            "LastStateChange": {
-                "from": "0001-01-01T00:00:00Z",
-                "to": "2022-01-01T00:00:12Z"
+            "PairwiseCipher": {
+                "from": "",
+                "to": "000FAC00"
             },
             "MLOMode": {
                 "from": "",
                 "to": "Unknown"
             },
-            "MACAddress": {
-                "from": "",
-                "to": "18:58:80:C2:FC:A0"
+            "LastStateChange": {
+                "from": "0001-01-01T00:00:00Z",
+                "to": "2022-01-01T00:00:12Z"
             }
         },
         "path": "WiFi.AccessPoint.2.AssociatedDevice.1."

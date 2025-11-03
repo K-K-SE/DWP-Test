@@ -1911,19 +1911,15 @@ amxd_object_t* wld_ad_getOrCreateObject(T_AccessPoint* pAP, T_AssociatedDevice* 
     ASSERT_NOT_NULL(pAP, NULL, ME, "NULL");
     amxd_object_t* templateObject = amxd_object_get(pAP->pBus, "AssociatedDevice");
     ASSERT_NOT_NULL(templateObject, NULL, ME, "%s: Could not get template", pAP->alias);
-    uint32_t nextDevIndex = pAP->lastDevIndex + 1;
-    SAH_TRACEZ_INFO(ME, "%s: Creating template object for mac %s (id %u)", pAP->name, pAD->Name, nextDevIndex);
+    SAH_TRACEZ_INFO(ME, "%s: Creating template object for mac %s", pAP->name, pAD->Name);
     amxd_trans_t trans;
     ASSERT_TRANSACTION_INIT(templateObject, &trans, NULL, ME, "%s : trans init failure", pAD->Name);
-
-    amxd_trans_add_inst(&trans, nextDevIndex, NULL);
-
+    amxd_trans_add_inst(&trans, 0, NULL);
+    swl_typeMacBin_toTransParamStringRef(&trans, "MACAddress", (swl_macBin_t*) pAD->MACAddress);
     ASSERT_TRANSACTION_LOCAL_DM_END(&trans, NULL, ME, "%s : trans apply failure", pAD->Name);
-
-    pAD->object = amxd_object_get_instance(templateObject, NULL, nextDevIndex);
+    pAD->object = trans.current;
     ASSERT_NOT_NULL(pAD->object, NULL, ME, "%s: failure to create object", pAD->Name);
     pAD->object->priv = pAD;
-    pAP->lastDevIndex = nextDevIndex;
     return pAD->object;
 }
 

@@ -1977,7 +1977,6 @@ struct S_ACCESSPOINT {
     wld_wpaCtrlInterface_t* wpaCtrlInterface; /* wpaCtrlInterface to hostapd interface */
     bool clientIsolationEnable;
     swl_circTable_t lastAssocReq;             /* (mac, bssid, assoc/reassoc frame, timestamp,assocType) where station mac format: xx:xx:xx:xx:xx:xx */
-    uint32_t lastDevIndex;
     wld_extMod_dataList_t extDataList;        /* list of extention data for non-chipset vendor modules */
     amxc_llist_t llIntfWds;                   /* list of wds interface related to this VAP (wld_wds_intf_t) */
     swl_80211_mgtFrameSubtype_m moniMgtFrames;
