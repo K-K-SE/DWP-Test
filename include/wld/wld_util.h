@@ -480,6 +480,17 @@ swl_rc_ne wld_util_copyScanInfoFromIEs(wld_scanResultSSID_t* pResult, swl_wirele
 
 swl_rc_ne wld_util_copyStaCapsInfoFromIEs(wld_assocDev_capabilities_t* cap, swl_wirelessDevice_infoElements_t* pWirelessDevIE);
 
+/*
+ * @brief build EHT Operation Information Element
+ *
+ * @param tgtChspec target channelspec
+ * @param bitmap disabled subchannel bitmap
+ * @param nTx number of transmit antenna
+ * @param nRx number of receive antenna
+ *
+ * @return swl_80211_ehtOpIE_t which contains eht operation IE
+ */
+swl_80211_ehtOpIE_t wld_util_buildEhtOperationIE(swl_chanspec_t tgtChspec, swl_bit32_t bitmap, uint32_t nTx, uint32_t nRx);
 #ifdef __cplusplus
 }/* extern "C" */
 #endif
