@@ -230,32 +230,43 @@ swl_rc_ne wifiGen_mld_reconfigureNeighLinkSSIDs(T_SSID* pSSID) {
             continue;
         }
         T_SSID* pNgSSID = wld_mld_getLinkSsid(pNgLink);
+        bool isConfigured = wld_mld_isLinkConfigured(pNgLink);
+        bool isUsable = wld_mld_isLinkUsable(pNgLink);
+        wld_mldLink_t* pPrimLink = wld_mld_getPrimaryLink(pNgLink);
+        bool needUpdateConf = false;
+        if(isConfigured != isUsable) {
+            needUpdateConf = isConfigured;
+        } else if(isConfigured && (pPrimLink == pLink)) {
+            needUpdateConf = true;
+        } else if(isConfigured && isUsable && (pPrimLink == pNgLink) && (pNgSSID->ENDP_HOOK != NULL)) {
+            // Force EP primary link update
+            needUpdateConf = true;
+        } else {
+            continue;
+        }
+        if(needUpdateConf) {
+            wld_mld_saveLinkConfigured(pNgLink, false);
+        }
+        SAH_TRACEZ_INFO(ME, "reconfigure Neigh AP mld %s (triggered by change in %s)",
+                        wld_mld_getLinkName(pNgLink), pSSID->Name);
         if(pNgSSID->AP_HOOK != NULL) {
             T_AccessPoint* pNgAP = pNgSSID->AP_HOOK;
-            bool isConfigured = wld_mld_isLinkConfigured(pNgLink);
-            bool isUsable = wld_mld_isLinkUsable(pNgLink);
-            wld_mldLink_t* pPrimLink = wld_mld_getPrimaryLink(pNgLink);
-            bool needUpdateConf = false;
-            if(isConfigured != isUsable) {
-                needUpdateConf = isConfigured;
-            } else if(isConfigured && (pPrimLink == pLink)) {
-                needUpdateConf = true;
-            } else {
-                continue;
-            }
-            if(needUpdateConf) {
-                wld_mld_saveLinkConfigured(pNgLink, false);
-            }
-            SAH_TRACEZ_INFO(ME, "reconfigure Neigh AP mld %s (triggered by change in %s)",
-                            wld_mld_getLinkName(pNgLink), pSSID->Name);
             pNgAP->pFA->mfn_wvap_setMldUnit(pNgAP);
             wld_autoCommitMgr_notifyVapEdit(pNgAP);
+        } else if(pNgSSID->ENDP_HOOK != NULL) {
+            T_EndPoint* pNgEP = pNgSSID->ENDP_HOOK;
+            pNgEP->pFA->mfn_wendpoint_setMldUnit(pNgEP);
+            wld_autoCommitMgr_notifyEpEdit(pNgEP);
         }
     }
     if(pSSID->AP_HOOK != NULL) {
         T_AccessPoint* pAP = pSSID->AP_HOOK;
         SAH_TRACEZ_INFO(ME, "mark AP %s for mld conf refresh", pSSID->Name);
         pAP->pFA->mfn_wvap_setMldUnit(pAP);
+    } else if(pSSID->ENDP_HOOK != NULL) {
+        T_EndPoint* pEP = pSSID->ENDP_HOOK;
+        SAH_TRACEZ_INFO(ME, "mark EP %s for mld conf refresh", pSSID->Name);
+        pEP->pFA->mfn_wendpoint_setMldUnit(pEP);
     }
     return SWL_RC_OK;
 }

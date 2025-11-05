@@ -69,6 +69,7 @@
 #include "wld/wld_wpaCtrl_api.h"
 #include "wld/wld_rad_nl80211.h"
 #include "wld/wld_ap_nl80211.h"
+#include "wld/wld_ep_nl80211.h"
 #include "wld/wld_rad_hostapd_api.h"
 #include "wld/wld_wpaSupp_ep_api.h"
 #include "wld/wld_secDmn.h"
@@ -1241,6 +1242,33 @@ static void s_stationConnectedEvt(void* pRef, char* ifName, swl_macBin_t* bBssid
     wld_rad_updateState(pRad, true);
 
     CALL_SECDMN_MGR_EXT(pEP->wpaSupp, fSyncOnEpConnected, pEP->Name, true);
+
+    /* Update all EndPoint ConnectionStatus matching the same MLDUnit and having a valid MLDLinkID */
+    T_Radio* tmpRad = NULL;
+    wld_for_eachRad(tmpRad) {
+        if(tmpRad == pRad) {
+            continue;
+        }
+        T_EndPoint* tmpEp = NULL;
+        wld_rad_forEachEp(tmpEp, tmpRad) {
+            if(tmpEp == pEP) {
+                continue;
+            }
+            T_SSID* tmpSsid = tmpEp->pSSID;
+            if(tmpSsid == NULL) {
+                continue;
+            }
+
+            if(!wld_ssid_hasValidMLDLinkID(tmpSsid)
+               || (tmpSsid->mldUnit != pEP->pSSID->mldUnit)
+               || (tmpSsid->mldRole != SWL_MLO_ROLE_AUXILIARY)) {
+                continue;
+            }
+
+            // All other endpoints are in passive mode
+            wld_endpoint_setConnectionStatus(tmpEp, EPCS_PASSIVE, EPE_NONE);
+        }
+    }
 }
 
 static void s_stationScanFailedEvt(void* pRef, char* ifName, int error) {

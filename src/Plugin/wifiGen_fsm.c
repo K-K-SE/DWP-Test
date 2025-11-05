@@ -69,7 +69,9 @@
 #include "wld/wld_wpaSupp_ep_api.h"
 #include "wld/wld_rad_nl80211.h"
 #include "wld/wld_ap_nl80211.h"
+#include "wld/wld_ep_nl80211.h"
 #include "wld/wld_chanmgt.h"
+#include "wld/wld_bStaMld.h"
 
 #include "wifiGen_fsm.h"
 
@@ -821,6 +823,28 @@ static bool s_doConnectedEp(T_EndPoint* pEP, T_Radio* pRad) {
     return true;
 }
 
+static bool s_doSetEpMld(T_EndPoint* pEP, T_Radio* pRad) {
+    ASSERTS_NOT_NULL(pEP, true, ME, "NULL");
+    ASSERTS_NOT_NULL(pRad, true, ME, "NULL");
+    ASSERTI_TRUE(wld_rad_isMloCapable(pRad), true, ME, "%s: not mlo capable", pRad->Name);
+
+    T_SSID* pSSID = pEP->pSSID;
+    ASSERTS_NOT_NULL(pSSID, true, ME, "NULL");
+
+    if(wld_mld_isLinkUsable(pSSID->pMldLink)) {
+        if(!wld_secDmn_isGrpMember(pEP->wpaSupp)) {
+            wld_dmnMgt_dmnExecInfo_t* gWpaSupp = pRad->vendor->globalWpaSupp;
+            wld_secDmn_addToGrp(pEP->wpaSupp, gWpaSupp->pGlobalDmnGrp, pEP->alias);
+        }
+    } else {
+        if(wld_secDmn_isGrpMember(pEP->wpaSupp)) {
+            wld_secDmn_delFromGrp(pEP->wpaSupp);
+        }
+    }
+
+    return true;
+}
+
 static bool s_doStopWpaSupp(T_EndPoint* pEP, T_Radio* pRad _UNUSED) {
     ASSERTS_TRUE(wifiGen_wpaSupp_isRunning(pEP), true, ME, "%s: wpa_supplicant stopped", pEP->Name);
     SAH_TRACEZ_INFO(ME, "%s: stop wpa_supplicant", pEP->Name);
@@ -828,15 +852,90 @@ static bool s_doStopWpaSupp(T_EndPoint* pEP, T_Radio* pRad _UNUSED) {
     return true;
 }
 
+static void s_updateEpMld(T_EndPoint* pEP, wld_nl80211_ifaceInfo_t* epIfInfo) {
+    ASSERT_NOT_NULL(pEP, , ME, "NULL");
+    ASSERT_NOT_NULL(epIfInfo, , ME, "NULL");
+    T_SSID* pSSID = pEP->pSSID;
+    ASSERT_NOT_NULL(pSSID, , ME, "NULL");
+    T_Radio* pRad = pEP->pRadio;
+    ASSERT_NOT_NULL(pRad, , ME, "NULL");
+
+    int32_t linkId = NO_LINK_ID;
+    swl_mlo_role_e mldRole = SWL_MLO_ROLE_NONE;
+    if(epIfInfo->nMloLinks > 0) {
+        swl_freqBandExt_e band = pRad->operatingFrequencyBand;
+        if(band >= SWL_FREQ_BAND_EXT_NONE) {
+            band = wld_chanmgt_getCurChspec(pRad).band;
+        }
+        const wld_nl80211_ifaceMloLinkInfo_t* pLinkInfo =
+            wld_nl80211_fetchIfaceMloLinkByFreqBand(epIfInfo, band);
+        if(pLinkInfo) {
+            if(pLinkInfo->linkPos == 0) {
+                mldRole = SWL_MLO_ROLE_PRIMARY;
+            } else {
+                mldRole = SWL_MLO_ROLE_AUXILIARY;
+            }
+            linkId = pLinkInfo->link.linkId;
+        }
+    }
+    wld_ssid_setMLDLinkID(pSSID, linkId);
+    wld_ssid_setMLDRole(pSSID, mldRole);
+}
+
+static void s_updateAllEpMld(T_EndPoint* pEP, wld_nl80211_ifaceInfo_t* epIfInfo) {
+    ASSERT_NOT_NULL(pEP, , ME, "NULL");
+    ASSERT_NOT_NULL(epIfInfo, , ME, "NULL");
+    T_SSID* pSSID = pEP->pSSID;
+    ASSERT_NOT_NULL(pSSID, , ME, "NULL");
+
+    T_Radio* tmpRad = NULL;
+    wld_for_eachRad(tmpRad) {
+        T_EndPoint* tmpEp = NULL;
+        wld_rad_forEachEp(tmpEp, tmpRad) {
+            T_SSID* tmpSSID = tmpEp->pSSID;
+            if(tmpSSID == NULL) {
+                continue;
+            }
+            if((tmpSSID->mldUnit != pSSID->mldUnit) || !wld_mld_isLinkUsable(tmpSSID->pMldLink)) {
+                continue;
+            }
+            s_updateEpMld(tmpEp, epIfInfo);
+        }
+    }
+}
+
 static void s_syncOnEpConnected(void* userData, char* ifName, bool state) {
     ASSERTS_TRUE(state, , ME, "not connected");
     T_Radio* pRad = (T_Radio*) userData;
     T_EndPoint* pEP = wld_rad_ep_from_name(pRad, ifName);
     ASSERT_NOT_NULL(pEP, , ME, "NULL");
+
+    wld_nl80211_ifaceInfo_t epIfInfo;
+    swl_rc_ne rc = wld_ep_nl80211_getInterfaceInfo(pEP, &epIfInfo);
+    if(swl_rc_isOk(rc)) {
+        s_updateAllEpMld(pEP, &epIfInfo);
+        wld_bStaMld_update();
+    }
+
     ASSERTS_TRUE(wifiGen_hapd_isRunning(pRad), , ME, "%s: hapd not running", pRad->Name);
     setBitLongArray(pEP->fsm.FSM_BitActionArray, FSM_BW, GEN_FSM_CONNECTED_EP);
     setBitLongArray(pEP->fsm.FSM_BitActionArray, FSM_BW, GEN_FSM_MOD_HOSTAPD);
     wld_rad_doCommitIfUnblocked(pRad);
+}
+
+static void s_syncOnEpDisconnected(void* userData, char* ifName, bool state) {
+    ASSERTS_FALSE(state, , ME, "still connected");
+    T_Radio* pRad = (T_Radio*) userData;
+    T_EndPoint* pEP = wld_rad_ep_from_name(pRad, ifName);
+    ASSERT_NOT_NULL(pEP, , ME, "NULL");
+    SAH_TRACEZ_INFO(ME, "%s: disconnected endpoint", pEP->Name);
+
+    wld_nl80211_ifaceInfo_t epIfInfo;
+    swl_rc_ne rc = wld_ep_nl80211_getInterfaceInfo(pEP, &epIfInfo);
+    if(swl_rc_isOk(rc)) {
+        s_updateAllEpMld(pEP, &epIfInfo);
+        wld_bStaMld_update();
+    }
 }
 
 static void s_registerWpaSuppRadEvtHandlers(wld_secDmn_t* wpaSupp) {
@@ -846,6 +945,7 @@ static void s_registerWpaSuppRadEvtHandlers(wld_secDmn_t* wpaSupp) {
     if(wld_wpaCtrlMngr_getEvtHandlers(wpaSupp->wpaCtrlMngr, &userdata, &handlers)) {
         handlers.fSyncOnEpConnected = s_syncOnEpConnected;
         handlers.fSyncOnRadioUp = s_syncOnEpRadUp;
+        handlers.fSyncOnEpDisconnected = s_syncOnEpDisconnected;
         wld_wpaCtrlMngr_setEvtHandlers(wpaSupp->wpaCtrlMngr, userdata, &handlers);
     }
 }
@@ -854,6 +954,10 @@ static bool s_doStartWpaSupp(T_EndPoint* pEP, T_Radio* pRad _UNUSED) {
     bool enaConds = (pRad->enable && pEP->enable && (pEP->index > 0));
     ASSERTS_TRUE(enaConds, true, ME, "%d: ep not ready", pEP->Name);
     SAH_TRACEZ_INFO(ME, "%s: start wpa_supplicant", pEP->Name);
+
+    T_SSID* pSSID = wifiGen_mld_selectPrimLinkSSID(pEP->pSSID);
+    ASSERTI_EQUALS(pSSID, pEP->pSSID, true, ME, "Not the right EP to start");
+
     wifiGen_wpaSupp_startDaemon(pEP);
     s_registerWpaSuppRadEvtHandlers(pEP->wpaSupp);
     return true;
@@ -929,6 +1033,25 @@ void s_checkEpDependency(T_EndPoint* pEP, T_Radio* pRad _UNUSED) {
     }
     if(isBitSetLongArray(pEP->fsm.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_ENABLE_EP)) {
         setBitLongArray(pEP->fsm.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_START_WPASUPP);
+        if(wld_rad_isMloCapable(pRad)) {
+            setBitLongArray(pEP->fsm.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_MOD_MLD);
+        }
+    }
+    if(isBitSetLongArray(pEP->fsm.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_START_WPASUPP)
+       || isBitSetLongArray(pEP->fsm.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_MOD_MLD)
+       || isBitSetLongArray(pEP->fsm.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_MOD_WPASUPP)) {
+        T_SSID* pSSID = pEP->pSSID;
+        ASSERTS_NOT_NULL(pSSID, , ME, "%s: no ssid ctx", pEP->alias);
+
+        wld_mld_setLinkConfigured(pSSID->pMldLink, wld_mld_isLinkUsable(pSSID->pMldLink));
+
+        clearBitLongArray(pEP->fsm.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_START_WPASUPP);
+        setBitLongArray(pEP->fsm.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_MOD_WPASUPP);
+        setBitLongArray(pEP->fsm.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_STOP_WPASUPP);
+
+        if(pSSID == wifiGen_mld_selectPrimLinkSSID(pEP->pSSID)) {
+            setBitLongArray(pEP->fsm.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_START_WPASUPP);
+        }
     }
     if(isBitSetLongArray(pEP->fsm.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_START_WPASUPP)) {
         clearBitLongArray(pEP->fsm.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_UPDATE_WPASUPP);
@@ -983,7 +1106,7 @@ wld_fsmMngr_action_t actions[GEN_FSM_MAX] = {
     {FSM_ACTION(GEN_FSM_SYNC_RAD), .doRadFsmAction = s_doRadSync, .doVapFsmAction = s_doSetApSec},
     {FSM_ACTION(GEN_FSM_MOD_COUNTRYCODE), .doRadFsmAction = s_doSetCountryCode},
     {FSM_ACTION(GEN_FSM_MOD_BSSID), .doVapFsmAction = s_doSetBssid},
-    {FSM_ACTION(GEN_FSM_MOD_MLD), .doVapFsmAction = s_doSetApMld},
+    {FSM_ACTION(GEN_FSM_MOD_MLD), .doVapFsmAction = s_doSetApMld, .doEpFsmAction = s_doSetEpMld},
     {FSM_ACTION(GEN_FSM_MOD_SEC), .doVapFsmAction = s_doSetApSec},
     {FSM_ACTION(GEN_FSM_MOD_AP), .doVapFsmAction = s_doSyncAp},
     {FSM_ACTION(GEN_FSM_MOD_SSID), .doVapFsmAction = s_doSetSsid},
