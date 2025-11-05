@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.35.3 - 2025-11-05(16:09:01 +0000)
+
+### Other
+
+- - Avoid empty instances in the associated device data model
+
 ## Release sah-next_v7.35.2 - 2025-11-03(09:25:12 +0000)
 
 ### Other
