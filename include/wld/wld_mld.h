@@ -73,7 +73,7 @@ typedef struct {
     swl_trl_e emlsrEnable;
     swl_trl_e strEnable;
     swl_trl_e nstrEnable;
-} wld_apMldCfg_t;
+} wld_mldCfg_t;
 
 /**
  * @brief Group of MLD instances per SSID type.
@@ -96,12 +96,14 @@ struct wld_mldMgr {
  */
 typedef struct {
     amxc_llist_it_t it;
-    amxd_object_t* object;
+    amxd_object_t* apMldObject;
+    amxd_object_t* bStaObject;
     uint8_t unit;                 /* Unique MLD unit identifier */
     amxc_llist_t links;           /* List of affiliated links belonging to this MLD */
     wld_mldGroup_t* pGroup;       /* Back pointer to parent group */
     wld_mldLink_t* pPrimLink;     /* Primary link for this MLD */
-    wld_apMldCfg_t Cfg;
+    wld_mldCfg_t apMldCfg;
+    wld_mldCfg_t bStaMldCfg;
 } wld_mld_t;
 
 /**
@@ -167,9 +169,11 @@ uint32_t wld_mld_countNeighEnabledLinks(wld_mldLink_t* pLink);
 uint32_t wld_mld_countNeighUsableLinks(wld_mldLink_t* pLink);
 wld_mldLink_t* wld_mld_getNeighLinkByRad(wld_mldLink_t* pLink, T_Radio* pRad);
 wld_mldLink_t* wld_mld_getNeighLinkByMacAddress(wld_mldLink_t* pLink, swl_macBin_t* macBin);
+wld_mldLink_t* wld_mld_firstUsableNeighLinkByFreq(wld_mldLink_t* pLink);
 
 wld_mldLink_t* wld_mld_firstNeighLink(wld_mldLink_t* pLink);
 wld_mldLink_t* wld_mld_nextNeighLink(wld_mldLink_t* pLink);
+wld_mld_t* wld_mld_getMldByUnit(wld_ssidType_e mldType, int32_t mldUnit);
 
 #define wld_for_eachNeighMldLink(pNeighLink, pRefLink) \
     for(pNeighLink = wld_mld_firstNeighLink(pRefLink); pNeighLink; pNeighLink = wld_mld_nextNeighLink(pNeighLink))

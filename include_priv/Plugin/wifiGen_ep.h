@@ -81,5 +81,6 @@ swl_rc_ne wifiGen_ep_setMacAddress(T_EndPoint* pEP);
 swl_rc_ne wifiGen_ep_update(T_EndPoint* pEP, int set);
 swl_rc_ne wifiGen_ep_connStatus(T_EndPoint* pEP, wld_epConnectionStatus_e* pConnState);
 swl_rc_ne wifiGen_ep_getConnChspec(T_EndPoint* pEP, swl_chanspec_t* pChanSpec);
+swl_rc_ne wifiGen_ep_setMldUnit(T_EndPoint* pEP);
 
 #endif /* INCLUDE_PRIV_PLUGIN_WIFIGEN_EP_H_ */

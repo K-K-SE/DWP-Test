@@ -2004,7 +2004,7 @@ void wld_ap_updateMld(T_SSID* pSSID) {
 
     wld_mld_t* pMld = pSSID->pMldLink->pMld;
     wld_mldLink_t* pLink = pSSID->pMldLink;
-    amxd_object_t* obj = pMld->object;
+    amxd_object_t* obj = pMld->apMldObject;
     amxd_object_t* affObj = pSSID->pMldLink->AffObj;
     T_AccessPoint* pAP = pSSID->AP_HOOK;
 
@@ -2043,29 +2043,29 @@ void wld_ap_updateMld(T_SSID* pSSID) {
     SAH_TRACEZ_INFO(ME, "Updated APMLD fields: AffiliatedAPNumberOfEntries=%d and MLDID=%d", numLinks, pMld->unit);
     //------APMLD Config-----------
     bool cfg_changed = false;
-    if(pMld->Cfg.emlmrEnable != pAP->mldCfg.emlmrEnable) {
-        pAP->mldCfg.emlmrEnable = pMld->Cfg.emlmrEnable;
+    if(pMld->apMldCfg.emlmrEnable != pAP->mldCfg.emlmrEnable) {
+        pAP->mldCfg.emlmrEnable = pMld->apMldCfg.emlmrEnable;
         cfg_changed = true;
         SAH_TRACEZ_INFO(ME, "Updated : %s emlmr_enable: new value %d", pSSID->Name, pAP->mldCfg.emlmrEnable);
     } else {
         SAH_TRACEZ_INFO(ME, "%s emlmr_enable value : %d same as parent mld", pSSID->Name, pAP->mldCfg.emlmrEnable);
     }
-    if(pMld->Cfg.emlsrEnable != pAP->mldCfg.emlsrEnable) {
-        pAP->mldCfg.emlsrEnable = pMld->Cfg.emlsrEnable;
+    if(pMld->apMldCfg.emlsrEnable != pAP->mldCfg.emlsrEnable) {
+        pAP->mldCfg.emlsrEnable = pMld->apMldCfg.emlsrEnable;
         cfg_changed = true;
         SAH_TRACEZ_INFO(ME, "Updated : %s emlsr_enable: new value %d", pSSID->Name, pAP->mldCfg.emlsrEnable);
     } else {
         SAH_TRACEZ_INFO(ME, "%s emlsr_enable value : %d same as parent mld", pSSID->Name, pAP->mldCfg.emlsrEnable);
     }
-    if(pMld->Cfg.strEnable != pAP->mldCfg.strEnable) {
-        pAP->mldCfg.strEnable = pMld->Cfg.strEnable;
+    if(pMld->apMldCfg.strEnable != pAP->mldCfg.strEnable) {
+        pAP->mldCfg.strEnable = pMld->apMldCfg.strEnable;
         cfg_changed = true;
         SAH_TRACEZ_INFO(ME, "Updated : %s str_enable: new value %d", pSSID->Name, pAP->mldCfg.strEnable);
     } else {
         SAH_TRACEZ_INFO(ME, "%s str_enable value : %d same as parent mld", pSSID->Name, pAP->mldCfg.strEnable);
     }
-    if(pMld->Cfg.nstrEnable != pAP->mldCfg.nstrEnable) {
-        pAP->mldCfg.nstrEnable = pMld->Cfg.nstrEnable;
+    if(pMld->apMldCfg.nstrEnable != pAP->mldCfg.nstrEnable) {
+        pAP->mldCfg.nstrEnable = pMld->apMldCfg.nstrEnable;
         cfg_changed = true;
         SAH_TRACEZ_INFO(ME, "Updated : %s nstr_enable: new value %d", pSSID->Name, pAP->mldCfg.nstrEnable);
     } else {

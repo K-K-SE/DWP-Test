@@ -370,7 +370,7 @@ amxd_object_t* wld_apMld_getOrCreateDmObject(uint32_t mld_unit, wld_ssidType_e m
         ASSERT_NOT_NULL(object, NULL, ME, "%s: Failed to retrieve newly created APMLD instance %u after transaction.", ME, mld_unit);
         SAH_TRACEZ_INFO(ME, "New APMLD instance created for MLDUnit %u", mld_unit);
     }
-    pMld_internal->object = object;
+    pMld_internal->apMldObject = object;
     pMld_internal->unit = (uint8_t) mld_unit;
     object->priv = pMld_internal;
     return object;
@@ -392,7 +392,7 @@ amxd_object_t* wld_apMld_getOrCreateDmObject(uint32_t mld_unit, wld_ssidType_e m
  * @return Pointer to the newly created AffiliatedAP DM object if successful,
  *         NULL if creation failed.
  *
- * @note The function assumes that the parent MLD object (`pLink->pMld->object`)
+ * @note The function assumes that the parent MLD object (`pLink->pMld->apMldObject`)
  *       is already initialized. Failure to have a valid parent object will
  *       result in returning NULL.
  *
@@ -415,9 +415,9 @@ amxd_object_t* wld_apMld_createAffiliatedAPObject(wld_mldLink_t* pLink, uint32_t
     }
     SAH_TRACEZ_INFO(ME, "linkId (%d): calling create affiliated ap %u", dm_instance, pLink->configured);
 
-    amxd_object_t* parent_obj = pLink->pMld->object;
+    amxd_object_t* parent_obj = pLink->pMld->apMldObject;
     if(parent_obj == NULL) {
-        SAH_TRACEZ_ERROR(ME, "pMld->object is NULL, cannot create AffiliatedAP instances");
+        SAH_TRACEZ_ERROR(ME, "pMld->apMldObject is NULL, cannot create AffiliatedAP instances");
         return NULL;
     }
 
@@ -455,7 +455,7 @@ amxd_object_t* wld_apMld_createAffiliatedAPObject(wld_mldLink_t* pLink, uint32_t
  *         - amxd_status_unknown_error if deletion failed due to invalid
  *           input or DM transaction failure.
  *
- * @note If the parent MLD object (`pStartLink->pMld->object`) is NULL,
+ * @note If the parent MLD object (`pStartLink->pMld->apMldObject`) is NULL,
  *       the function logs an error and returns amxd_status_unknown_error.
  * @note The function iterates from the provided link to the end of the list,
  *       deleting each AffiliatedAP DM instance and updating the `linkId` and
@@ -472,9 +472,9 @@ amxd_status_t wld_apMld_deleteAffiliatedAPObjects(wld_mldLink_t* pStartLink) {
     amxc_llist_it_t* next_it = NULL;
 
     // Get template once from the parent MLD
-    amxd_object_t* parent_obj = pStartLink->pMld->object;
+    amxd_object_t* parent_obj = pStartLink->pMld->apMldObject;
     if(parent_obj == NULL) {
-        SAH_TRACEZ_ERROR(ME, "pMld->object is NULL, cannot retrieve AffiliatedAP instances");
+        SAH_TRACEZ_ERROR(ME, "pMld->apMldObject is NULL, cannot retrieve AffiliatedAP instances");
         return amxd_status_unknown_error;
     }
 
@@ -539,10 +539,10 @@ amxd_status_t wld_apMld_deleteAffiliatedAPObjects(wld_mldLink_t* pStartLink) {
 amxd_status_t wld_apMld_clearMld(wld_mld_t* pMld_internal) {
 
     ASSERTS_NOT_NULL(pMld_internal, amxd_status_object_not_found, ME, "pMld is NULL nothing to clear");
-    ASSERTS_NOT_NULL(pMld_internal->object, amxd_status_object_not_found, ME, "pMld->object is NULL nothing to clear from DM");
-    uint32_t instance_id = amxd_object_get_index(pMld_internal->object);
+    ASSERTS_NOT_NULL(pMld_internal->apMldObject, amxd_status_object_not_found, ME, "pMld->apMldObject is NULL nothing to clear from DM");
+    uint32_t instance_id = amxd_object_get_index(pMld_internal->apMldObject);
     wld_mld_t* pMld = pMld_internal;
-    amxd_object_t* obj = pMld->object;
+    amxd_object_t* obj = pMld->apMldObject;
     const char* mldMacStr = "00:00:00:00:00:00";
     uint32_t numLinks = amxc_llist_size(&pMld->links);
     SAH_TRACEZ_INFO(ME, "Clearing DMs inside APMLD instance %u", instance_id);

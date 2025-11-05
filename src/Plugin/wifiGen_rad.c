@@ -76,6 +76,7 @@
 #include "wld/wld_secDmn.h"
 #include "wifiGen_rad.h"
 #include "wifiGen_hapd.h"
+#include "wifiGen_wpaSupp.h"
 #include "wifiGen_events.h"
 #include "wifiGen_fsm.h"
 

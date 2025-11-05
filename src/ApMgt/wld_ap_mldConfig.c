@@ -111,26 +111,26 @@ void set_ap_mldConfig(wld_mld_t* pMld) {
         T_SSID* pSSID = pLink->pSSID;
         T_AccessPoint* pAP = pSSID->AP_HOOK;
 
-        if(pMld->Cfg.emlmrEnable != pAP->mldCfg.emlmrEnable) {
-            pAP->mldCfg.emlmrEnable = pMld->Cfg.emlmrEnable;
+        if(pMld->apMldCfg.emlmrEnable != pAP->mldCfg.emlmrEnable) {
+            pAP->mldCfg.emlmrEnable = pMld->apMldCfg.emlmrEnable;
             SAH_TRACEZ_INFO(ME, "Updated : %s emlmr_enable: new value %d", pSSID->Name, pAP->mldCfg.emlmrEnable);
         } else {
             SAH_TRACEZ_INFO(ME, "%s emlmr_enable value : %d same as parent mld", pSSID->Name, pAP->mldCfg.emlmrEnable);
         }
-        if(pMld->Cfg.emlsrEnable != pAP->mldCfg.emlsrEnable) {
-            pAP->mldCfg.emlsrEnable = pMld->Cfg.emlsrEnable;
+        if(pMld->apMldCfg.emlsrEnable != pAP->mldCfg.emlsrEnable) {
+            pAP->mldCfg.emlsrEnable = pMld->apMldCfg.emlsrEnable;
             SAH_TRACEZ_INFO(ME, "Updated : %s emlsr_enable: new value %d", pSSID->Name, pAP->mldCfg.emlsrEnable);
         } else {
             SAH_TRACEZ_INFO(ME, "%s emlsr_enable value : %d same as parent mld", pSSID->Name, pAP->mldCfg.emlsrEnable);
         }
-        if(pMld->Cfg.strEnable != pAP->mldCfg.strEnable) {
-            pAP->mldCfg.strEnable = pMld->Cfg.strEnable;
+        if(pMld->apMldCfg.strEnable != pAP->mldCfg.strEnable) {
+            pAP->mldCfg.strEnable = pMld->apMldCfg.strEnable;
             SAH_TRACEZ_INFO(ME, "Updated : %s str_enable: new value %d", pSSID->Name, pAP->mldCfg.strEnable);
         } else {
             SAH_TRACEZ_INFO(ME, "%s str_enable value : %d same as parent mld", pSSID->Name, pAP->mldCfg.strEnable);
         }
-        if(pMld->Cfg.nstrEnable != pAP->mldCfg.nstrEnable) {
-            pAP->mldCfg.nstrEnable = pMld->Cfg.nstrEnable;
+        if(pMld->apMldCfg.nstrEnable != pAP->mldCfg.nstrEnable) {
+            pAP->mldCfg.nstrEnable = pMld->apMldCfg.nstrEnable;
             SAH_TRACEZ_INFO(ME, "Updated : %s nstr_enable: new value %d", pSSID->Name, pAP->mldCfg.nstrEnable);
         } else {
             SAH_TRACEZ_INFO(ME, "%s nstr_enable value : %d same as parent mld", pSSID->Name, pAP->mldCfg.nstrEnable);
@@ -165,20 +165,20 @@ static void s_setApMldConfig_ocf(void* priv _UNUSED, amxd_object_t* object, cons
         int8_t newEnable;
         if(swl_str_matches(pname, "EMLMREnabled")) {
             newEnable = swl_trl_fromInt(amxc_var_get_const_int8_t(newValue));
-            SAH_TRACEZ_INFO(ME, "%d: EMLMREnable oldValue:%d newValue:%d", pMld->unit, pMld->Cfg.emlmrEnable, newEnable);
-            pMld->Cfg.emlmrEnable = newEnable;
+            SAH_TRACEZ_INFO(ME, "%d: EMLMREnable oldValue:%d newValue:%d", pMld->unit, pMld->apMldCfg.emlmrEnable, newEnable);
+            pMld->apMldCfg.emlmrEnable = newEnable;
         } else if(swl_str_matches(pname, "EMLSREnabled")) {
             newEnable = swl_trl_fromInt(amxc_var_get_const_int8_t(newValue));
-            SAH_TRACEZ_INFO(ME, "%d: EMLSREnable oldValue:%d newValue:%d", pMld->unit, pMld->Cfg.emlsrEnable, newEnable);
-            pMld->Cfg.emlsrEnable = newEnable;
+            SAH_TRACEZ_INFO(ME, "%d: EMLSREnable oldValue:%d newValue:%d", pMld->unit, pMld->apMldCfg.emlsrEnable, newEnable);
+            pMld->apMldCfg.emlsrEnable = newEnable;
         } else if(swl_str_matches(pname, "STREnabled")) {
             newEnable = swl_trl_fromInt(amxc_var_get_const_int8_t(newValue));
-            SAH_TRACEZ_INFO(ME, "%d: STREnable oldValue:%d newValue:%d", pMld->unit, pMld->Cfg.strEnable, newEnable);
-            pMld->Cfg.strEnable = newEnable;
+            SAH_TRACEZ_INFO(ME, "%d: STREnable oldValue:%d newValue:%d", pMld->unit, pMld->apMldCfg.strEnable, newEnable);
+            pMld->apMldCfg.strEnable = newEnable;
         } else if(swl_str_matches(pname, "NSTREnabled")) {
             newEnable = swl_trl_fromInt(amxc_var_get_const_int8_t(newValue));
-            SAH_TRACEZ_INFO(ME, "%d: NSTREnable oldValue:%d newValue:%d", pMld->unit, pMld->Cfg.nstrEnable, newEnable);
-            pMld->Cfg.nstrEnable = newEnable;
+            SAH_TRACEZ_INFO(ME, "%d: NSTREnable oldValue:%d newValue:%d", pMld->unit, pMld->apMldCfg.nstrEnable, newEnable);
+            pMld->apMldCfg.nstrEnable = newEnable;
         }
     }
     uint32_t numLinks = amxc_llist_size(&pMld->links);
