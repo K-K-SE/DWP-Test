@@ -96,6 +96,7 @@
 #include "Utils/wld_autoCommitMgr.h"
 #include "wld/Utils/wld_autoNeighAdd.h"
 
+#include "wld_rad_hostapd_api.h"
 #include "wld_hostapd_cfgFile.h"
 #include "wld_rad_nl80211.h"
 #include "wld_linuxIfStats.h"
@@ -1869,6 +1870,38 @@ static void s_listRadioFeatures(T_Radio* pRad, amxc_var_t* map) {
     }
 }
 
+static void s_updateEhtOperationIE(T_Radio* pR) {
+
+    SAH_TRACEZ_IN(ME);
+    swl_chanspec_t tgtChspec = wld_chanmgt_getTgtChspec(pR);
+    swl_bandwidth_e tgtChW = tgtChspec.bandwidth;
+    switch(tgtChW) {
+    case SWL_BW_40MHZ:
+        pR->ehtOperationIE.ehtOpInfo.control_channel_width = 1;
+        break;
+    case SWL_BW_80MHZ:
+        pR->ehtOperationIE.ehtOpInfo.control_channel_width = 2;
+        break;
+    case SWL_BW_160MHZ:
+        pR->ehtOperationIE.ehtOpInfo.control_channel_width = 3;
+        break;
+    case SWL_BW_320MHZ:
+        pR->ehtOperationIE.ehtOpInfo.control_channel_width = 4;
+        break;
+    case SWL_BW_20MHZ:
+    default:
+        pR->ehtOperationIE.ehtOpInfo.control_channel_width = 0;
+        break;
+    }
+
+    SAH_TRACEZ_INFO(ME, "control_channel_width is %u", pR->ehtOperationIE.ehtOpInfo.control_channel_width);
+
+    swl_channel_t centerChan = swl_chanspec_getCentreChannel(&tgtChspec);
+    pR->ehtOperationIE.ehtOpInfo.ccfs0 = centerChan;
+    SAH_TRACEZ_INFO(ME, "ccfs0 is %u", pR->ehtOperationIE.ehtOpInfo.ccfs0);
+    SAH_TRACEZ_OUT(ME);
+}
+
 void syncData_Radio2OBJ(amxd_object_t* object, T_Radio* pR, int set) {
     char ValBuf[32];
     char TBuf[320];
@@ -2000,6 +2033,37 @@ void syncData_Radio2OBJ(amxd_object_t* object, T_Radio* pR, int set) {
             SAH_TRACEZ_WARNING(ME, "too small buffer %zi, Needed size is %zd", sizeof(capBuffer), outputSize);
         } else {
             amxd_trans_set_cstring_t(&trans, "SupportedHeMcsNssSet", capBuffer);
+        }
+
+        //EHT Physical Capabilities
+        outputSize = swl_base64_encode(capBuffer, sizeof(capBuffer), (swl_bit8_t*) &pR->ehtPhyCapabilities, sizeof(pR->ehtPhyCapabilities));
+        if(outputSize >= (int) sizeof(capBuffer)) {
+            SAH_TRACEZ_WARNING(ME, "too small buffer %zi, Needed size is %zd", sizeof(capBuffer), outputSize);
+        } else {
+            amxd_trans_set_cstring_t(&trans, "EhtPhyCapabilities", capBuffer);
+        }
+
+        char ehtPhyCapBuffer[1024] = {0};
+        swl_80211_ehtPhyCapInfo_m ehtCap = {0};
+        memcpy(&ehtCap, &pR->ehtPhyCapabilities, sizeof(swl_80211_ehtPhyCapInfo_m));
+        outputSize = swl_80211_ehtPhyCapMaskToChar(ehtPhyCapBuffer, sizeof(ehtPhyCapBuffer), ehtCap.low, ehtCap.high);
+        if(outputSize >= (int) sizeof(ehtPhyCapBuffer)) {
+            SAH_TRACEZ_WARNING(ME, "too small buffer %zi, Needed size is %zd", sizeof(ehtPhyCapBuffer), outputSize);
+        } else {
+            amxd_trans_set_cstring_t(&trans, "EhtPhyCapabilitiesStr", ehtPhyCapBuffer);
+        }
+
+        char ehtOpBuffer[256] = {0};
+        bool enableRad11be = wld_rad_checkEnabledRadStd(pR, SWL_RADSTD_BE);
+        memset(&pR->ehtOperationIE, 0, sizeof(pR->ehtOperationIE));
+        if(enableRad11be) {
+            s_updateEhtOperationIE(pR);
+        }
+        outputSize = swl_base64_encode(ehtOpBuffer, sizeof(ehtOpBuffer), (swl_bit8_t*) &pR->ehtOperationIE, sizeof(pR->ehtOperationIE));
+        if(outputSize >= (int) sizeof(ehtOpBuffer)) {
+            SAH_TRACEZ_WARNING(ME, "too small buffer %zi, Needed size is %zd", sizeof(ehtOpBuffer), outputSize);
+        } else {
+            amxd_trans_set_cstring_t(&trans, "CurrentEhtOperatingIE", ehtOpBuffer);
         }
 
         amxd_trans_set_cstring_t(&trans, "OperatingStandardsFormat", swl_radStd_formatToChar(pR->operatingStandardsFormat));
@@ -4971,5 +5035,24 @@ void _wld_rad_11ax_setConf_ocf(const char* const sig_name,
                                const amxc_var_t* const data,
                                void* const priv) {
     swla_dm_procObjEvtOfLocalDm(&sRadio11axDmHdlrs, sig_name, data, priv);
+}
+
+amxd_status_t _getEHTOperations(amxd_object_t* object,
+                                amxd_function_t* func _UNUSED,
+                                amxc_var_t* args _UNUSED,
+                                amxc_var_t* retval) {
+    SAH_TRACEZ_IN(ME);
+
+    T_Radio* pR = wld_rad_fromObj(object);
+    ASSERTS_NOT_NULL(pR, amxd_status_unknown_error, ME, "no radio mapped");
+
+    uint32_t eht_chwidth = wld_rad_hostapd_getCfgParamInt32Def(pR, "eht_oper_chwidth", 0);
+    uint32_t eht_centerfreq = wld_rad_hostapd_getCfgParamInt32Def(pR, "eht_oper_centr_freq_seg0_idx", 0);
+
+    amxc_var_set_type(retval, AMXC_VAR_ID_HTABLE);
+    amxc_var_add_key(uint32_t, retval, "Channel Width", eht_chwidth);
+    amxc_var_add_key(uint32_t, retval, "CCFS0", eht_centerfreq);
+    SAH_TRACEZ_OUT(ME);
+    return amxd_status_ok;
 }
 
