@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.35.4 - 2025-11-10(16:39:38 +0000)
+
+### Other
+
+- - Fix recursive setChanspec calls on DFS failure
+
 ## Release sah-next_v7.35.3 - 2025-11-05(16:09:01 +0000)
 
 ### Other
