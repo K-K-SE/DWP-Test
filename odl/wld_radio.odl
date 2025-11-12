@@ -867,6 +867,25 @@ define probelist_t{
 		}
 
 		/**
+		 * Return a list of channel bandwidths applicable per channel
+		 * Each Entry is containing a channel and its corresponding bandwidths list.
+		 * If channel argument in not provided, then the list will include results for all possible channels.
+		 * Example "chanSurveyReport_t" structure:
+		 *   [
+		 *     {
+		 *       "channel": 36,
+		 *       "bandwidths": "20MHz,40MHz,80MHz,160MHz",
+		 *     },
+		 *     //...
+		 *     {
+		 *       "channel": 140,
+		 *       "bandwidths": "20MHz",
+		 *     }
+		 *   ]
+		 */
+		list getApplicableChannelBandwidthsPerChannel(%in uint16 channel);
+
+		/**
 		 * Mode used for the targeted bandwidth when the user selects a fixed channel and OperatingChannelBandwidth is set to Auto.
 		 * Possible values:
 		 * MaxAvailable. The targeted bandwidth is the MaxChannelBandwidth
