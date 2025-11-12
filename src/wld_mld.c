@@ -71,32 +71,6 @@
 
 #define ME "mld"
 
-typedef struct {
-    wld_ssidType_e type;
-    amxc_llist_t mlds;
-} wld_mldGroup_t;
-
-struct wld_mldMgr {
-    bool init;
-    wld_mldGroup_t groups[WLD_SSID_TYPE_MAX];
-};
-
-typedef struct {
-    amxc_llist_it_t it;
-    uint8_t unit;
-    amxc_llist_t links;
-    wld_mldGroup_t* pGroup;
-    wld_mldLink_t* pPrimLink;
-} wld_mld_t;
-
-struct wld_mldLink {
-    amxc_llist_it_t it;
-    T_SSID* pSSID;
-    int16_t linkId;
-    wld_mld_t* pMld;
-    bool configured;
-};
-
 static const char* sGroupNames[WLD_SSID_TYPE_MAX] = {"UNKNOWN", "APMLD", "STAMLD"};
 
 static void s_sendChangeEvent(wld_mldChangeEvent_e event, wld_ssidType_e mldType, int32_t mldUnit, T_SSID* pEvtLinkSsid) {
@@ -233,6 +207,7 @@ static void s_deinitMld(wld_mld_t* pMld);
 static wld_mldLink_t* s_takeLink(wld_mldLink_t* pLink) {
     ASSERTS_NOT_NULL(pLink, NULL, ME, "NULL");
     wld_mld_t* pMld = pLink->pMld;
+    wld_apMld_deleteAffiliatedAPObjects(pLink);
     wld_mld_resetLinkId(pLink);
     amxc_llist_it_take(&pLink->it);
     pLink->configured = false;
@@ -242,6 +217,7 @@ static wld_mldLink_t* s_takeLink(wld_mldLink_t* pLink) {
         if(amxc_llist_is_empty(&pMld->links)) {
             wld_mldGroup_t* pGroup = pMld->pGroup;
             uint8_t unit = pMld->unit;
+            wld_apMld_clearMld(pMld);
             s_deinitMld(pMld);
             if(pGroup != NULL) {
                 s_sendChangeEvent(WLD_MLD_EVT_DEL, pGroup->type, unit, pLink->pSSID);
@@ -361,6 +337,7 @@ wld_mldLink_t* wld_mld_registerLink(T_SSID* pSSID, int32_t unit) {
     pSSID->pMldLink = pLink;
     if(amxc_llist_size(&pTgtMld->links) == 1) {
         s_sendChangeEvent(WLD_MLD_EVT_ADD, pTgtMld->pGroup->type, unit, pSSID);
+        wld_apMld_notifyChange(pTgtMld, WLD_MLD_EVT_ADD, "First SSID linked to MLD");
     }
     return pLink;
 }
@@ -514,6 +491,7 @@ swl_rc_ne wld_mld_setLinkId(wld_mldLink_t* pLink, int32_t linkId) {
     }
     if(linkId >= 0) {
         wld_mld_saveLinkConfigured(pLink, true);
+        wld_apMld_createAffiliatedAPObject(pLink, linkId);
     }
     ASSERTS_NOT_EQUALS(pLink->linkId, linkId, SWL_RC_OK, ME, "same value");
     if(linkId == NO_LINK_ID) {
@@ -529,6 +507,11 @@ swl_rc_ne wld_mld_setLinkId(wld_mldLink_t* pLink, int32_t linkId) {
      * then a notification for MLDPrimaryChange must be sent so that other MLD Links update the primary link
      */
     pLink->linkId = linkId;
+    if(!pLink->AffObj) {
+        pLink->linkId = -1;
+        SAH_TRACEZ_INFO(ME, "%s: Since AffObj null, linkId changed to %d instead of %d", s_getLinkName(pLink), pLink->linkId, linkId);
+    }
+    wld_apMld_updateAffAP(pLink);
     return SWL_RC_OK;
 }
 
