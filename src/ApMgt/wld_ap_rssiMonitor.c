@@ -131,7 +131,7 @@ static void timeHandler(void* userdata) {
     SAH_TRACEZ_INFO(ME, "Time rssiMon %s", pAP->alias);
 
     swl_rc_ne result = pAP->pFA->mfn_wvap_update_rssi_stats(pAP);
-    if(result != SWL_RC_OK) {
+    if(!swl_rc_isOk(result)) {
         SAH_TRACEZ_ERROR(ME, "%s: stopping rssi monitor, rssi stats failed", pAP->name);
         wld_mon_stop(&ev->monitor);
     }
@@ -366,6 +366,8 @@ void wld_apRssiMon_createStaHistory(T_AssociatedDevice* pAD, uint32_t historyLen
 
     if(pAD->staHistory->samples == NULL) {
         SAH_TRACEZ_ERROR(ME, "%s: Samples calloc failed!", pAD->Name);
+        free(pAD->staHistory);
+        pAD->staHistory = NULL;
         return;
     }
 }
@@ -491,7 +493,7 @@ void wld_apRssiMon_updateStaHistoryAll(T_AccessPoint* pAP) {
     pAP->historyCnt = (pAP->historyCnt + 1) % (pAP->rssiEventing.historyLen * pAP->rssiEventing.historyIntervalCoeff);
 
     if((pAP->historyCnt % pAP->rssiEventing.historyIntervalCoeff) == 0) {
-        if(pAP->pFA->mfn_wvap_get_station_stats(pAP) != SWL_RC_OK) {
+        if(pAP->pFA->mfn_wvap_get_station_stats(pAP) < SWL_RC_OK) {
             SAH_TRACEZ_ERROR(ME, "%s: get station stats failed", pAP->alias);
         }
     }
@@ -546,6 +548,7 @@ bool wld_apRssiMon_getMinMaxSignal(T_AccessPoint* pAP, T_AssociatedDevice* pAD, 
 void wld_apRssiMon_updateStaHistory(T_AccessPoint* pAP, T_AssociatedDevice* pAD) {
     ASSERT_NOT_NULL(pAP, , ME, "NULL");
     ASSERT_NOT_NULL(pAD, , ME, "NULL");
+    ASSERT_NOT_NULL(pAD->staHistory, , ME, "NULL");
 
     uint32_t historyLen = pAP->rssiEventing.historyLen;
     uint32_t historyIntervalCoeff = pAP->rssiEventing.historyIntervalCoeff;

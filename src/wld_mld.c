@@ -152,7 +152,7 @@ static wld_mldMgr_t* s_getMgr(T_SSID* pSSID) {
 static wld_mldGroup_t* s_findGroupInMgr(wld_mldMgr_t* pMgr, wld_ssidType_e type) {
     ASSERTS_NOT_NULL(pMgr, NULL, ME, "NULL");
     ASSERT_TRUE(pMgr->init, NULL, ME, "Not initialized");
-    for(uint32_t i = 0; i < SWL_ARRAY_SIZE(pMgr->groups); i++) {
+    for(uint32_t i = 0; i < WLD_SSID_TYPE_MAX; i++) {
         if(pMgr->groups[i].type == type) {
             return &pMgr->groups[i];
         }
@@ -385,6 +385,19 @@ wld_mldLink_t* wld_mld_getNeighLinkByRad(wld_mldLink_t* pLink, T_Radio* pRad) {
     return NULL;
 }
 
+wld_mldLink_t* wld_mld_getNeighLinkByMacAddress(wld_mldLink_t* pLink, swl_macBin_t* macBin) {
+    ASSERTS_NOT_NULL(pLink, NULL, ME, "NULL");
+    ASSERTS_NOT_NULL(macBin, NULL, ME, "NULL");
+    ASSERTS_TRUE(amxc_llist_it_is_in_list(&pLink->it), NULL, ME, "Not a list item");
+    amxc_llist_for_each(it, pLink->it.llist) {
+        wld_mldLink_t* pLink = amxc_container_of(it, wld_mldLink_t, it);
+        if((pLink->pSSID != NULL) && SWL_MAC_BIN_MATCHES(pLink->pSSID->BSSID, macBin)) {
+            return pLink;
+        }
+    }
+    return NULL;
+}
+
 swl_rc_ne wld_mld_setPrimaryLink(wld_mldLink_t* pLink) {
     ASSERTS_NOT_NULL(pLink, SWL_RC_INVALID_PARAM, ME, "NULL");
     ASSERT_TRUE(wld_mld_isLinkEnabled(pLink), SWL_RC_ERROR, ME, "disabled link %s can not be set as primary", s_getLinkName(pLink));
@@ -503,9 +516,12 @@ swl_rc_ne wld_mld_setLinkId(wld_mldLink_t* pLink, int32_t linkId) {
         wld_mld_saveLinkConfigured(pLink, true);
     }
     ASSERTS_NOT_EQUALS(pLink->linkId, linkId, SWL_RC_OK, ME, "same value");
-    if((linkId == NO_LINK_ID) && (pLink->pMld->pPrimLink == pLink)) {
-        SAH_TRACEZ_WARNING(ME, "reset primary link %s", s_getLinkName(pLink));
-        pLink->pMld->pPrimLink = NULL;
+    if(linkId == NO_LINK_ID) {
+        wld_ssid_resetMloStats(pLink->pSSID);
+        if(pLink->pMld->pPrimLink == pLink) {
+            SAH_TRACEZ_WARNING(ME, "reset primary link %s", s_getLinkName(pLink));
+            pLink->pMld->pPrimLink = NULL;
+        }
     }
     SAH_TRACEZ_INFO(ME, "set link %s id: %d => %d", s_getLinkName(pLink), pLink->linkId, linkId);
     /*

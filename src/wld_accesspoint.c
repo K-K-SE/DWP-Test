@@ -284,6 +284,9 @@ static void s_deinitAP(T_AccessPoint* pAP) {
 
     swl_circTable_destroy(&(pAP->lastAssocReq));
 
+    amxp_timer_delete(&pAP->MF_SyncTimer);
+    W_SWL_FREE(pAP->MF_AddressList);
+
     free(pAP->dbgOutput);
     pAP->dbgOutput = NULL;
 
@@ -2025,7 +2028,7 @@ amxd_status_t _kickStationReason(amxd_object_t* obj_AP,
 
     SAH_TRACEZ_IN(ME);
     /* Check our input data */
-    pAP = obj_AP->priv;
+    pAP = wld_ap_fromObj(obj_AP);
 
     if(pAP && debugIsVapPointer(pAP)) {
         if(macStr != NULL) {
@@ -2046,7 +2049,7 @@ amxd_status_t _cleanStation(amxd_object_t* obj_AP,
                             amxc_var_t* ret _UNUSED) {
 
     ASSERT_NOT_NULL(obj_AP, amxd_status_unknown_error, ME, "NULL");
-    T_AccessPoint* pAP = obj_AP->priv;
+    T_AccessPoint* pAP = wld_ap_fromObj(obj_AP);
     ASSERT_NOT_NULL(pAP, amxd_status_unknown_error, ME, "NULL");
     ASSERT_TRUE(debugIsVapPointer(pAP), amxd_status_unknown_error, ME, "NULL");
     const char* macStr = GET_CHAR(args, "macaddress");
@@ -2195,6 +2198,8 @@ bool wld_vap_sync_assoclist(T_AccessPoint* pAP) {
 
 /* retrieve the AssociatedDevice with given MAC from T_AccessPoint.AssociatedDevice[] */
 T_AssociatedDevice* wld_vap_get_existing_station(T_AccessPoint* pAP, swl_macBin_t* macAddress) {
+    ASSERTS_NOT_NULL(pAP, NULL, ME, "NULL");
+    ASSERTS_NOT_NULL(macAddress, NULL, ME, "NULL");
     int AssociatedDeviceIdx;
     T_AssociatedDevice* EntryWithMatchingMac = NULL;
     T_AssociatedDevice* pAD;
@@ -2215,6 +2220,53 @@ T_AssociatedDevice* wld_vap_get_existing_station(T_AccessPoint* pAP, swl_macBin_
     return EntryWithMatchingMac;
 }
 
+swl_rc_ne wld_ap_doForEachLinkedStation(T_AccessPoint* pAP, swl_trl_e onlyAfSta, wld_ap_linkedStaHdlr_f hdlr, void* userData) {
+    ASSERTS_NOT_NULL(pAP, SWL_RC_INVALID_PARAM, ME, "NULL");
+    T_Radio* pRad;
+    wld_for_eachRad(pRad) {
+        T_AccessPoint* pTmpAP = NULL;
+        wld_rad_forEachAp(pTmpAP, pRad) {
+            for(int i = 0; i < pTmpAP->AssociatedDeviceNumberOfEntries; i++) {
+                wld_affiliatedSta_t* afSta = NULL;
+                T_AssociatedDevice* pAD = pTmpAP->AssociatedDevice[i];
+                if(pAD && pAD->Active &&
+                   (((onlyAfSta != SWL_TRL_FALSE) && ((afSta = wld_ad_getAffiliatedSta(pAD, pAP)) != NULL) && afSta->active) ||
+                    ((onlyAfSta != SWL_TRL_TRUE) && (pTmpAP == pAP)))) {
+                    if((hdlr != NULL) && (hdlr(userData, pAP, pAD) == true)) {
+                        return SWL_RC_DONE;
+                    }
+                }
+            }
+        }
+    }
+    return SWL_RC_OK;
+}
+
+static bool s_countLinkedStationsHdlr(void* userData, T_AccessPoint* pAP _UNUSED, T_AssociatedDevice* pAD _UNUSED) {
+    ASSERTS_NOT_NULL(userData, false, ME, "NULL");
+    uint32_t* pCount = (uint32_t*) userData;
+    *pCount += 1;
+    return false;
+}
+
+uint32_t wld_ap_countLinkedStations(T_AccessPoint* pAP, swl_trl_e onlyAfSta) {
+    uint32_t count = 0;
+    wld_ap_doForEachLinkedStation(pAP, onlyAfSta, s_countLinkedStationsHdlr, &count);
+    return count;
+}
+
+static bool s_hasLinkedStationHdlr(void* userData, T_AccessPoint* pAP _UNUSED, T_AssociatedDevice* pAD _UNUSED) {
+    ASSERTS_NOT_NULL(userData, false, ME, "NULL");
+    bool* pFlag = (bool*) userData;
+    *pFlag = true;
+    return true;
+}
+
+bool wld_ap_hasLinkedStation(T_AccessPoint* pAP, swl_trl_e onlyAfSta) {
+    bool flag = false;
+    wld_ap_doForEachLinkedStation(pAP, onlyAfSta, s_hasLinkedStationHdlr, &flag);
+    return flag;
+}
 
 /**
  * free the T_AssociatedDevice and remove it from the list
@@ -2402,7 +2454,7 @@ uint32_t wld_ap_getMaxNbrSta(T_AccessPoint* pAP) {
     return curMaxNumSta < 0 ? 0 : (uint32_t) curMaxNumSta;
 }
 
-void wld_vap_updateState(T_AccessPoint* pAP) {
+static void s_vap_updateState(T_AccessPoint* pAP) {
     ASSERT_NOT_NULL(pAP, , ME, "NULL");
 
     T_Radio* pRad = (T_Radio*) pAP->pRadio;
@@ -2454,6 +2506,23 @@ void wld_vap_updateState(T_AccessPoint* pAP) {
 
     wld_wps_updateState(pAP);
     wld_apRssiMon_updateEnable(pAP);
+}
+
+void wld_vap_updateState(T_AccessPoint* pAP) {
+    ASSERT_NOT_NULL(pAP, , ME, "NULL");
+    s_vap_updateState(pAP);
+    T_SSID* pSSID = (T_SSID*) pAP->pSSID;
+    ASSERT_NOT_NULL(pSSID, , ME, "%s: SSID reference is NULL", pAP->alias);
+    wld_mldLink_t* pLink = pSSID->pMldLink;
+    if(pLink != NULL) {
+        /* if part of an MLD, update all links */
+        wld_for_eachNeighMldLink_safe(pNgLink, pLink) {
+            T_SSID* pNgSSID = wld_mld_getLinkSsid(pNgLink);
+            if(pNgSSID && pNgSSID->AP_HOOK && (pNgSSID->AP_HOOK != pAP)) {
+                s_vap_updateState(pNgSSID->AP_HOOK);
+            }
+        }
+    }
 }
 
 /**
@@ -2820,7 +2889,21 @@ void _wld_ap_setConf_ocf(const char* const sig_name,
 }
 
 static void s_updateMloStats(amxd_object_t* const obj, wld_mloStats_t* stats) {
-    SWLA_OBJECT_SET_PARAM_UINT32(obj, "LinkID", stats->linkid);
+    T_AccessPoint* pAP = wld_ap_fromObj(amxd_object_get_parent(obj));
+    int32_t linkId = -1;
+    const char* mloRole = "None";
+    if(pAP && pAP->pSSID) {
+        wld_mldLink_t* pMldLink = pAP->pSSID->pMldLink;
+        if((linkId = wld_mld_getLinkId(pMldLink)) > -1) {
+            if(pMldLink == wld_mld_getPrimaryLink(pMldLink)) {
+                mloRole = "Primary";
+            } else {
+                mloRole = "Auxiliary";
+            }
+        }
+    }
+    SWLA_OBJECT_SET_PARAM_CSTRING(obj, "MLORole", mloRole);
+    SWLA_OBJECT_SET_PARAM_INT32(obj, "LinkID", linkId);
     SWLA_OBJECT_SET_PARAM_UINT32(obj, "PacketsSent", stats->txPackets);
     SWLA_OBJECT_SET_PARAM_UINT32(obj, "PacketsReceived", stats->rxPackets);
     SWLA_OBJECT_SET_PARAM_UINT32(obj, "UnicastBytesSent", stats->txUbyte);
@@ -2840,13 +2923,14 @@ amxd_status_t _wld_ap_getMloStats_orf(amxd_object_t* const object,
                                       amxc_var_t* const action_retval,
                                       void* priv) {
     SAH_TRACEZ_IN(ME);
-    if(reason != action_object_read) {
+    if((reason != action_object_read) && (reason != action_param_read)) {
         return amxd_status_function_not_implemented;
     }
-    T_AccessPoint* pAP = (T_AccessPoint*) amxd_object_get_parent(object)->priv;
-    ASSERT_NOT_NULL(pAP, amxd_status_object_not_found, ME, "AccessPoint object not found!");
+    T_AccessPoint* pAP = wld_ap_fromObj(amxd_object_get_parent(object));
+    ASSERTW_NOT_NULL(pAP, amxd_status_ok, ME, "AccessPoint ctx not found!");
     wld_mloStats_t mloStats;
     memset(&mloStats, 0, sizeof(wld_mloStats_t));
+    SAH_TRACEZ_INFO(ME, "%s: querying MLO stats", pAP->name);
     if(pAP->pFA->mfn_wvap_getMloStats(pAP, &mloStats) >= SWL_RC_OK) {
         s_updateMloStats(object, &mloStats);
     }

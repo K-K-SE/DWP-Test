@@ -68,6 +68,7 @@
 #include "wld_nl80211_parser.h"
 #include "wld_nl80211_utils.h"
 #include "wld_linuxIfUtils.h"
+#include "wld_radio.h"
 #include "dirent.h"
 
 #include "swl/swl_common.h"
@@ -557,11 +558,14 @@ swl_rc_ne wld_nl80211_getAllWiphyInfo(wld_nl80211_state_t* state, const uint32_t
     return rc;
 }
 
-swl_rc_ne wld_nl80211_getVendorWiphyInfo(wld_nl80211_state_t* state, uint32_t ifIndex, wld_nl80211_handler_f vendorHandler, void* vendorData) {
-    NL_ATTRS(attribs,
-             ARR(NL_ATTR(NL80211_ATTR_SPLIT_WIPHY_DUMP)));
+swl_rc_ne wld_nl80211_getVendorWiphyInfo(wld_nl80211_state_t* state, uint32_t wiphyId, wld_nl80211_handler_f vendorHandler, void* vendorData) {
+    NL_ATTRS_EMPTY(attribs);
+    if((wiphyId != WLD_NL80211_ID_UNDEF) && (wiphyId != WLD_NL80211_ID_ANY)) {
+        NL_ATTRS_ADD(&attribs, NL_ATTR_VAL(NL80211_ATTR_WIPHY, wiphyId));
+    }
+    NL_ATTRS_ADD(&attribs, NL_ATTR(NL80211_ATTR_SPLIT_WIPHY_DUMP));
     swl_rc_ne rc = wld_nl80211_sendCmdSync(state, NL80211_CMD_GET_WIPHY, NLM_F_DUMP,
-                                           ifIndex, &attribs, vendorHandler, vendorData);
+                                           0, &attribs, vendorHandler, vendorData);
     NL_ATTRS_CLEAR(&attribs);
     return rc;
 }
@@ -748,6 +752,24 @@ swl_rc_ne wld_nl80211_getSurveyInfoExt(wld_nl80211_state_t* state, uint32_t ifIn
             SAH_TRACEZ_ERROR(ME, "Fail to allocate memory for station info results");
             rc = SWL_RC_ERROR;
         } else {
+            bool inUseFound = false;
+            for(uint32_t i = 0; i < requestData.nrChanSurveyInfo; i++) {
+                if(requestData.pChanSurveyInfo[i].inUse) {
+                    inUseFound = true;
+                    break;
+                }
+            }
+            if(!inUseFound && (pConfig != NULL) && (pConfig->radioChannel != 0)) {
+                for(uint32_t i = 0; i < requestData.nrChanSurveyInfo; i++) {
+                    swl_chanspec_t channel;
+                    swl_rc_ne ret = swl_chanspec_channelFromMHz(&channel, requestData.pChanSurveyInfo[i].frequencyMHz);
+                    if((ret == SWL_RC_OK) && (channel.channel == pConfig->radioChannel)) {
+                        SAH_TRACEZ_INFO(ME, "Overwrite channel in use %d", channel.channel);
+                        requestData.pChanSurveyInfo[i].inUse = true;
+                        break;
+                    }
+                }
+            }
             *pnChanSurveyInfo = requestData.nrChanSurveyInfo;
             memcpy(*ppChanSurveyInfo, requestData.pChanSurveyInfo, requestData.nrChanSurveyInfo * sizeof(wld_nl80211_channelSurveyInfo_t));
         }
@@ -973,11 +995,7 @@ scanFinish:
         requestData->fScanResultsCb(requestData->priv, rc, &requestData->results);
     }
     SAH_TRACEZ_INFO(ME, "clean request data");
-    amxc_llist_for_each(it, &requestData->results.ssids) {
-        pResult = amxc_llist_it_get_data(it, wld_scanResultSSID_t, it);
-        amxc_llist_it_take(&pResult->it);
-        free(pResult);
-    }
+    wld_scan_cleanupScanResults(&requestData->results);
     free(requestData);
     ASSERT_TRUE((rc <= SWL_RC_ERROR) || (rc == SWL_RC_DONE), rc, ME, "unexpectedly cleaned up scan request while returning %s", swl_rc_toString(rc));
     return rc;
@@ -1054,6 +1072,7 @@ swl_rc_ne wld_nl80211_bgDfsStart(wld_nl80211_state_t* state, uint32_t ifIndex, i
 swl_rc_ne wld_nl80211_bgDfsStop(wld_nl80211_state_t* state, uint32_t ifIndex, int8_t ifMloLinkId) {
     swl_rc_ne rc = SWL_RC_INVALID_PARAM;
     ASSERT_NOT_NULL(state, rc, ME, "NULL");
+    ASSERTI_TRUE(NL80211_CMD_IS_SPECIFIED(NL80211_CMD_STOP_BGRADAR_DETECT), SWL_RC_ERROR, ME, "cmd STOP_BGRADAR_DETECT not supported");
 
     SAH_TRACEZ_INFO(ME, "Stopping BG_DFS ifIndex(%d)", ifIndex);
 

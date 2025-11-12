@@ -294,24 +294,32 @@ static void s_onUpdateChannelChangeConfig(T_Radio* pRad) {
     s_cleanChannelListTillSize(pRad, pRad->channelChangeListSize);
 }
 
-static const char* s_isTargetChanspecValid(T_Radio* pR, swl_chanspec_t chanspec) {
+static const char* s_isTargetChanspecValid(T_Radio* pR, swl_chanspec_t chanspec, swl_rc_ne* pRc) {
     bool isValid = ((pR->operatingFrequencyBand == SWL_FREQ_BAND_EXT_2_4GHZ) && swl_channel_is2g(chanspec.channel)) ||
         ((pR->operatingFrequencyBand == SWL_FREQ_BAND_EXT_5GHZ) && swl_channel_is5g(chanspec.channel)) ||
         ((pR->operatingFrequencyBand == SWL_FREQ_BAND_EXT_6GHZ) && swl_channel_is6g(chanspec.channel));
     if(!isValid) {
+        W_SWL_SETPTR(pRc, SWL_RC_INVALID_PARAM);
         return "Illegal channel for band";
     }
 
-    if(swl_typeChanspec_equals(pR->targetChanspec.chanspec, chanspec) &&
-       ((pR->targetChanspec.isApplied == SWL_TRL_UNKNOWN) ||
-        ((pR->targetChanspec.isApplied == SWL_TRL_TRUE) && swl_typeChanspec_equals(pR->currentChanspec.chanspec, chanspec)))) {
-        return "same chanspec";
-    }
-
     if(wld_channel_is_band_radar_detected(chanspec)) {
+        W_SWL_SETPTR(pRc, SWL_RC_INVALID_STATE);
         return "Chanspec not available due to radar";
     }
 
+    if(swl_typeChanspec_equals(pR->targetChanspec.chanspec, chanspec)) {
+        if((pR->targetChanspec.isApplied == SWL_TRL_TRUE) && swl_typeChanspec_equals(pR->currentChanspec.chanspec, chanspec)) {
+            W_SWL_SETPTR(pRc, SWL_RC_DONE);
+            return "same chanspec, applied";
+        }
+        if(pR->targetChanspec.isApplied == SWL_TRL_UNKNOWN) {
+            W_SWL_SETPTR(pRc, SWL_RC_CONTINUE);
+            return "same chanspec, not yet applied";
+        }
+    }
+
+    W_SWL_SETPTR(pRc, SWL_RC_OK);
     return NULL;
 }
 
@@ -320,6 +328,10 @@ static void s_setChanspecDone(T_Radio* pR, amxd_status_t status) {
     if(pR->targetChanspec.isApplied == SWL_TRL_UNKNOWN) {
         pR->targetChanspec.isApplied = (status == amxd_status_ok) ? SWL_TRL_TRUE : SWL_TRL_FALSE;
     }
+
+    amxp_timer_delete(&pR->timerReqChanspec);
+    pR->timerReqChanspec = NULL;
+
     if((pR->callIdReqChanspec.status != SWL_FUNCTION_DEFERRED_STATUS_STARTED) &&
        (pR->callIdReqChanspec.status != SWL_FUNCTION_DEFERRED_STATUS_CANCELLED)) {
         return;
@@ -338,12 +350,16 @@ static void s_setChanspecDone(T_Radio* pR, amxd_status_t status) {
     amxd_object_trigger_signal(pR->pBus, "ChannelSwitchComplete", &ret);
 
     amxc_var_clean(&ret);
-    amxp_timer_delete(&pR->timerReqChanspec);
-    pR->timerReqChanspec = NULL;
 }
 
 static swl_rc_ne s_refreshCurrentChanspec(T_Radio* pR, swl_chanspec_t chanspec, wld_channelChangeReason_e reason) {
     ASSERT_NOT_NULL(pR, SWL_RC_ERROR, ME, "NULL");
+
+    if(swl_typeChanspec_equals(pR->targetChanspec.chanspec, chanspec)) {
+        pR->targetChanspec.isApplied = SWL_TRL_TRUE;
+    } else if(pR->targetChanspec.isApplied == SWL_TRL_UNKNOWN) {
+        pR->targetChanspec.isApplied = SWL_TRL_FALSE;
+    }
 
     if(swl_typeChanspec_equals(chanspec, pR->currentChanspec.chanspec)) {
         SAH_TRACEZ_INFO(ME, "%s: report same chanspec, %s (reason %s)", pR->Name,
@@ -388,11 +404,6 @@ static swl_rc_ne s_refreshCurrentChanspec(T_Radio* pR, swl_chanspec_t chanspec, 
         swl_str_cat(pR->currentChanspec.reasonExt, sizeof(pR->currentChanspec.reasonExt), pR->targetChanspec.reasonExt);
     } else {
         memset(pR->targetChanspec.reasonExt, 0, sizeof(pR->targetChanspec.reasonExt));
-    }
-    if(swl_typeChanspec_equals(pR->targetChanspec.chanspec, pR->currentChanspec.chanspec)) {
-        pR->targetChanspec.isApplied = SWL_TRL_TRUE;
-    } else if(pR->targetChanspec.isApplied == SWL_TRL_UNKNOWN) {
-        pR->targetChanspec.isApplied = SWL_TRL_FALSE;
     }
 
     if(s_isChanspecSync(pR)) {
@@ -596,8 +607,15 @@ swl_rc_ne wld_chanmgt_setTargetChanspec(T_Radio* pR, swl_chanspec_t chanspec, bo
         tgtChanspec.bandwidth = maxAppBw;
     }
 
-    const char* checkReason = s_isTargetChanspecValid(pR, tgtChanspec);
-    ASSERT_NULL(checkReason, SWL_RC_ERROR, ME, "%s: %s <%s>", pR->Name, checkReason, swl_type_toBuf32(&gtSwl_type_chanspecExt, &chanspec).buf);
+    const char* checkReason = s_isTargetChanspecValid(pR, tgtChanspec, &rc);
+    if(rc != SWL_RC_OK) {
+        SAH_TRACEZ_ERROR(ME, "%s: %s <%s>", pR->Name, checkReason, swl_type_toBuf32(&gtSwl_type_chanspecExt, &chanspec).buf);
+        if((rc == SWL_RC_CONTINUE) && direct) {
+            SAH_TRACEZ_WARNING(ME, "%s: Force direct apply of pending <%s>", pR->Name, swl_type_toBuf32(&gtSwl_type_chanspecExt, &chanspec).buf);
+        } else {
+            return SWL_RC_ERROR;
+        }
+    }
 
     if(!wld_rad_firstCommitFinished(pR) && (reason == CHAN_REASON_MANUAL) && (pR->totalNrTargetChanspecChanges < 2)) {
         reason = CHAN_REASON_PERSISTANCE;
@@ -625,6 +643,12 @@ swl_rc_ne wld_chanmgt_setTargetChanspec(T_Radio* pR, swl_chanspec_t chanspec, bo
     pR->targetChanspec.reason = reason;
     pR->targetChanspec.changeTime = swl_time_getMonoSec();
     pR->targetChanspec.isApplied = SWL_TRL_UNKNOWN;
+    /* set timeout for the call
+     * if the band is cleared use default timeout
+     * if not, wait clear time in addition */
+    pR->targetChanspec.estimatedChangeDuration = WLD_CHANMGT_REQ_CHANGE_CS_TIMEOUT;
+    pR->targetChanspec.estimatedChangeDuration += wld_channel_is_band_passive(chanspec) ? wld_channel_get_band_clear_time(chanspec) : 0;
+
     pR->channelChangeReason = reason;
     if(reasonExt != NULL) {
         swl_str_copy(pR->targetChanspec.reasonExt, sizeof(pR->targetChanspec.reasonExt), reasonExt);
@@ -632,20 +656,26 @@ swl_rc_ne wld_chanmgt_setTargetChanspec(T_Radio* pR, swl_chanspec_t chanspec, bo
         memset(pR->targetChanspec.reasonExt, 0, sizeof(pR->targetChanspec.reasonExt));
     }
 
-    swl_radBw_e dmRadBw = swl_conv_objectParamEnum(pR->pBus, "OperatingChannelBandwidth", swl_radBw_str, SWL_RAD_BW_MAX, SWL_RAD_BW_AUTO);
-    if((tgtChanspec.channel == amxd_object_get_uint8_t(pR->pBus, "Channel", NULL)) && (pR->operatingChannelBandwidth == dmRadBw)) {
-        /* operating channel did not change yet, exposed channel in DM is the target */
-        pR->channelShowing = CHANNEL_INTERNAL_STATUS_TARGET;
-    } else {
-        /* exposed channel in DM is not up to date and still print current value */
-        pR->channelShowing = CHANNEL_INTERNAL_STATUS_CURRENT;
+    if(pR->pBus != NULL) {
+        swl_radBw_e dmRadBw = swl_conv_objectParamEnum(pR->pBus, "OperatingChannelBandwidth", swl_radBw_str, SWL_RAD_BW_MAX, SWL_RAD_BW_AUTO);
+        if((tgtChanspec.channel == amxd_object_get_uint8_t(pR->pBus, "Channel", NULL)) && (pR->operatingChannelBandwidth == dmRadBw)) {
+            /* operating channel did not change yet, exposed channel in DM is the target */
+            pR->channelShowing = CHANNEL_INTERNAL_STATUS_TARGET;
+        } else {
+            /* exposed channel in DM is not up to date and still print current value */
+            pR->channelShowing = CHANNEL_INTERNAL_STATUS_CURRENT;
+        }
     }
 
     /* Change channel */
     if(reason != CHAN_REASON_INITIAL) {
         rc = pR->pFA->mfn_wrad_setChanspec(pR, direct);
-        if(swl_rc_isOk(rc) && !direct) {
-            wld_autoCommitMgr_notifyRadEdit(pR);
+        if(swl_rc_isOk(rc)) {
+            if(!direct) {
+                wld_autoCommitMgr_notifyRadEdit(pR);
+            }
+        } else if(direct) {
+            pR->targetChanspec.isApplied = SWL_TRL_FALSE;
         }
     }
     if(rc == SWL_RC_DONE) {
@@ -734,13 +764,8 @@ amxd_status_t _Radio_setChanspec(amxd_object_t* obj,
     /* register callId & cancel callback */
     swl_function_deferCb(&pR->callIdReqChanspec, func, ret, s_setChanspecCanceled, pR);
 
-    /* set timeout for the call
-     * if the band is cleared use default timeout
-     * if not, wait clear time in addition */
-    uint32_t timeout = WLD_CHANMGT_REQ_CHANGE_CS_TIMEOUT;
-    timeout += wld_channel_is_band_passive(chanspec) ? wld_channel_get_band_clear_time(chanspec) : 0;
     amxp_timer_new(&pR->timerReqChanspec, s_setChanspecTimeout, pR);
-    amxp_timer_start(pR->timerReqChanspec, timeout);
+    amxp_timer_start(pR->timerReqChanspec, pR->targetChanspec.estimatedChangeDuration);
 
     if(!direct) {
         /* schedule action */
@@ -763,7 +788,7 @@ static void s_setChannelChangeLogSize_pwf(void* priv _UNUSED, amxd_object_t* obj
     ASSERT_NOT_NULL(pR, , ME, "NULL");
     pR->channelChangeListSize = amxc_var_dyncast(uint32_t, newValue);
     s_onUpdateChannelChangeConfig(pR);
-    SAH_TRACEZ_WARNING(ME, "%s: Update channel changes list size to %d", pR->Name, pR->channelChangeListSize);
+    SAH_TRACEZ_INFO(ME, "%s: Update channel changes list size to %d", pR->Name, pR->channelChangeListSize);
 
     SAH_TRACEZ_OUT(ME);
 }
@@ -773,7 +798,7 @@ static void s_setAcsBootChannel_pwf(void* priv _UNUSED, amxd_object_t* object, a
     T_Radio* pR = wld_rad_fromObj(amxd_object_get_parent(object));
     ASSERT_NOT_NULL(pR, , ME, "NULL");
     pR->acsBootChannel = amxc_var_dyncast(int32_t, newValue);
-    SAH_TRACEZ_WARNING(ME, "%s: Update ACS Boot channel to %d", pR->Name, pR->acsBootChannel);
+    SAH_TRACEZ_INFO(ME, "%s: Update ACS Boot channel to %d", pR->Name, pR->acsBootChannel);
     SAH_TRACEZ_OUT(ME);
 }
 

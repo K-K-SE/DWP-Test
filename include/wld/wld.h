@@ -768,6 +768,7 @@ typedef struct {
     uint32_t lastDataUplinkRate;
     swl_mcs_t upLinkRateSpec;              /* Up link rate info (standard, mcs index, guard interval, number of spacial streams, bandwidth) */
     swl_mcs_t downLinkRateSpec;            /* down link rate info (standard, mcs index, guard interval, number of spacial streams, bandwidth) */
+    wld_stats_t lastStats;                 /* last retrieved stats (used to calculate diff for mlo link stats) */
 } wld_affiliatedSta_t;
 
 typedef struct {
@@ -778,6 +779,22 @@ typedef struct {
     swl_macBin_t bStaMac;
     T_AccessPoint* ap;
 } wld_wds_intf_t;
+
+/*
+ * event related to wds iface
+ */
+typedef enum {
+    WLD_WDS_EVT_ADD,           // when wds iface is added
+    WLD_WDS_EVT_DEL,           // when wds iface is deleted
+} wld_wdsChangeEvent_e;
+
+/**
+ * Event called when a mld unit or link has changed
+ */
+typedef struct {
+    wld_wdsChangeEvent_e event;
+    wld_wds_intf_t* pWdsItf;
+} wld_wdsChange_t;
 
 typedef struct {
     char Name[32];                            /* Name tag.*/
@@ -885,6 +902,7 @@ typedef struct {
     wld_wds_intf_t* wdsIntf;                /* wds interface info */
     amxp_timer_t* delayDisassocNotif;
     swl_mlo_mode_e mloMode;                 /* the Mlo mode */
+    wld_stats_t lastStats;                  /* last retrieved stats (used to calculate diff for mlo link stats) */
 } T_AssociatedDevice;
 
 
@@ -1176,6 +1194,8 @@ typedef struct wld_scanResultSSID {
     //BSS load elements
     uint16_t stationCount;
     uint8_t channelUtilization;
+
+    bool dmUpdated;                 // This result has been updated in the DM
 } wld_scanResultSSID_t;
 
 typedef struct wld_scanResults {
@@ -1411,7 +1431,8 @@ typedef struct {
     wld_channelChangeReason_e reason;
     char reasonExt[128];
     swl_timeMono_t changeTime;
-    swl_trl_e isApplied; //True:applied, False:failed, Unknown:ongoing
+    swl_trl_e isApplied;              //True:applied, False:failed, Unknown:ongoing
+    uint32_t estimatedChangeDuration; //estimated change duration in ms, including clear time when needed
 } wld_rad_detailedChanState_t;
 
 typedef enum {
@@ -1737,6 +1758,7 @@ struct S_SSID {
     bool initDone;                            /* Whether this SSID is properly initialized, and ready for configuration */
 
     wld_mldLink_t* pMldLink;
+    wld_stats_t accuMloStats;                 /* MLO link accumulated traffic stats */
 };
 
 typedef struct {
@@ -1898,6 +1920,8 @@ struct S_ACCESSPOINT {
     int MF_EntryCount;
     char* MF_AddressList;
     bool MF_AddressListBlockSync;                /* Block MF_AddressLIst update when multiple objects are added/deleted */
+    amxp_timer_t* MF_SyncTimer;                  /* Unified Timer for deferred synchronization of MF Entries */
+    bool syncMfAddrListToObjs;                   /* Flag indicating whether sync MF Entries from AddrList to Objects, or the other way */
     unsigned char MF_Entry[MAXNROF_MFENTRY][ETHER_ADDR_LEN];
     bool MF_TempBlacklistEnable;
     int MF_TempEntryCount;

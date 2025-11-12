@@ -100,6 +100,10 @@ swl_rc_ne s_learnDriverIDs(struct nl_sock* pNlSock) {
     return SWL_RC_OK;
 }
 
+const wld_nl80211_driverIds_t* wld_nl80211_getDriverIds() {
+    return &g_nl80211DriverIDs;
+}
+
 /*
  * @brief nl80211 request context
  */
@@ -500,6 +504,10 @@ static swl_rc_ne s_handleReply(wld_nl80211_state_t* state, struct nlmsghdr* nlh)
                          e->error, errId, errMsg,
                          cmdId, cmdStr);
         rc = SWL_RC_ERROR;
+        if(errId == EOPNOTSUPP) {
+            //special error code when detecting unsupported command at execution time
+            rc = SWL_RC_NOT_AVAILABLE;
+        }
     }
     return s_updateRequest(pReq, nlh, rc);
 }
@@ -580,10 +588,11 @@ static void s_readHandler(int fd, void* priv _UNUSED) {
     wld_nl80211_state_t* state = (wld_nl80211_state_t*) con->priv;
     ASSERT_TRUE(s_isValidState(state), , ME, "Invalid state");
 
-    char buf[s_getSockRcvBufSize(fd)];
-    memset(buf, 0, sizeof(buf));
+    size_t bufSize = s_getSockRcvBufSize(fd);
+    char* buf = calloc(1, bufSize);
+    ASSERT_NOT_NULL(buf, , ME, "allocation of %zu failed", bufSize);
 
-    int len = s_recv(state, fd, buf, sizeof(buf), 0);
+    int len = s_recv(state, fd, buf, bufSize, 0);
     struct nlmsghdr* nlh = NULL;
     for(nlh = (struct nlmsghdr*) buf; len > 0 && NLMSG_OK(nlh, (uint32_t) len); nlh = NLMSG_NEXT(nlh, len)) {
         if(!nlh) {
@@ -618,6 +627,7 @@ static void s_readHandler(int fd, void* priv _UNUSED) {
         }
     }
 
+    free(buf);
     s_clearExpiredRequests(state);
 
     SAH_TRACEZ_OUT(ME);

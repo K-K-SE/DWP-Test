@@ -339,7 +339,7 @@ static bool s_saveHapdRadDetState(T_Radio* pRad, chanmgt_rad_state radDetState) 
     return (pRad->detailedState == radDetState);
 }
 static void s_mngrReadyCb(void* userData, char* ifName, bool isReady) {
-    SAH_TRACEZ_WARNING(ME, "%s: wpactrl mngr is %s ready", ifName, (isReady ? "" : "not"));
+    SAH_TRACEZ_WARNING(ME, "%s: wpactrl mngr is %sready", ifName, (isReady ? "" : "not "));
     T_Radio* pRad = (T_Radio*) userData;
     ASSERT_NOT_NULL(pRad, , ME, "NULL");
     T_AccessPoint* pAP = wld_rad_vap_from_name(pRad, ifName);
@@ -370,6 +370,7 @@ static void s_mngrReadyCb(void* userData, char* ifName, bool isReady) {
             wld_channel_clear_passive_band(wld_rad_getSwlChanspec(pRad));
         }
         CALL_SECDMN_MGR_EXT(pRad->hostapd, fSyncOnRadioUp, ifName, isRadReady);
+        wld_rad_updateState(pRad, false);
         return;
     }
     ASSERTS_TRUE(isReady, , ME, "Not ready");
@@ -382,9 +383,9 @@ static void s_mngrReadyCb(void* userData, char* ifName, bool isReady) {
             wld_endpoint_setConnectionStatus(pEP, connState, EPE_NONE);
         }
         CALL_SECDMN_MGR_EXT(pEP->wpaSupp, fSyncOnRadioUp, ifName, true);
+        wld_rad_updateState(pRad, false);
         return;
     }
-    wld_rad_updateState(pRad, false);
 }
 
 static void s_mainApSetupCompletedCb(void* userData, char* ifName) {
@@ -457,7 +458,7 @@ static void s_dfsCacDoneCb(void* userData, char* ifName, swl_chanspec_t* chanSpe
     if(wld_bgdfs_isRunning(pRad)) {
         wld_bgdfs_notifyClearEnded(pRad, (success ? DFS_RESULT_OK : DFS_RESULT_OTHER));
     }
-    wld_rad_updateState(pRad, false);
+    wld_rad_updateState(pRad, true);
 }
 
 static void s_dfsCacExpiredCb(void* userData, char* ifName, swl_chanspec_t* chanSpec) {
@@ -508,7 +509,9 @@ static swl_rc_ne s_setWpaCtrlRadEvtHandlers(wld_wpaCtrlMngr_t* wpaCtrlMngr, T_Ra
     ASSERT_NOT_NULL(wpaCtrlMngr, SWL_RC_INVALID_PARAM, ME, "NULL");
     wld_wpaCtrl_radioEvtHandlers_cb wpaCtrlRadEvthandlers;
     memset(&wpaCtrlRadEvthandlers, 0, sizeof(wpaCtrlRadEvthandlers));
-    wld_wpaCtrlMngr_getEvtHandlers(wpaCtrlMngr, NULL, &wpaCtrlRadEvthandlers);
+    if(!wld_wpaCtrlMngr_getEvtHandlers(wpaCtrlMngr, NULL, &wpaCtrlRadEvthandlers)) {
+        SAH_TRACEZ_WARNING(ME, "fail to get prev wpactrl rad evt handlers");
+    }
     //Set here the wpa_ctrl RAD event handlers
     SET_HDLR(wpaCtrlRadEvthandlers.fProcStdEvtMsg, s_wpaCtrlRadioStdEvt);
     SET_HDLR(wpaCtrlRadEvthandlers.fChanSwitchStartedCb, s_chanSwitchCb);
@@ -579,6 +582,7 @@ static void s_newInterfaceCb(void* pRef, void* pData _UNUSED, wld_nl80211_ifaceI
                 if(isRadReady || isRadStarting) {
                     const char* ifName = wld_wpaCtrlInterface_getName(pAP->wpaCtrlInterface);
                     CALL_SECDMN_MGR_EXT(pRad->hostapd, fSyncOnRadioUp, (char*) ifName, isRadReady);
+                    wld_rad_updateState(pRad, false);
                 }
             }
         }
@@ -699,6 +703,13 @@ static void s_scanDoneCb(void* pRef, void* pData _UNUSED, uint32_t wiphy _UNUSED
     if((pRad == NULL) || (pRad->wiphy != wiphy) || (!wld_rad_hasLinkIfIndex(pRad, ifIndex))) {
         return;
     }
+    /*
+     * reset last airstats timestamp when scan is done
+     * as it updates all the channels survey info
+     */
+    if(pRad->pLastAirStats != NULL) {
+        pRad->pLastAirStats->timestamp = 0;
+    }
     SAH_TRACEZ_INFO(ME, "%s: getting scan async results", radName);
     wld_rad_nl80211_getScanResults(pRad, pRad, s_scanResultsCb);
 }
@@ -710,6 +721,7 @@ static void s_scanAbortedCb(void* pRef, void* pData _UNUSED, uint32_t wiphy _UNU
     if((pRad == NULL) || (pRad->wiphy != wiphy) || (!wld_rad_hasLinkIfIndex(pRad, ifIndex))) {
         return;
     }
+    wld_rad_nl80211_scheduleNextScan(pRad);
     wld_scan_done(pRad, false);
 }
 
@@ -847,6 +859,7 @@ static void s_apStationConnectedEvt(void* pRef, char* ifName, swl_macBin_t* macA
     T_AssociatedDevice* pAD = wld_vap_findOrCreateAssociatedDevice(pAP, macAddress);
     ASSERT_NOT_NULL(pAD, , ME, "%s: Failure to create associated device "MAC_PRINT_FMT, pAP->alias, MAC_PRINT_ARG(macAddress->bMac));
 
+    ASSERTI_FALSE(pAD->AuthenticationState, , ME, "%s : already auth %s", pAP->name, pAD->Name);
     pAP->pFA->mfn_wvap_get_single_station_stats(pAD);
 
     wld_ad_add_connection_success(pAP, pAD);
@@ -881,42 +894,8 @@ static void s_apStationDisconnectedEvt(void* pRef, char* ifName, swl_macBin_t* m
     wld_sensing_delCsiClientEntry(pAP->pRadio, macAddress);
 }
 
-static void s_addWdsEntry(T_AccessPoint* pAP, T_AssociatedDevice* pAD, char* wdsIntfName) {
-    ASSERT_NOT_NULL(pAP, , ME, "NULL");
-    ASSERT_NOT_NULL(pAD, , ME, "NULL");
-    ASSERT_STR(wdsIntfName, , ME, "NULL/empty");
-
-    int32_t index = -1;
-    swl_rc_ne rc = wld_linuxIfUtils_getIfIndexExt(wdsIntfName, &index);
-    ASSERT_FALSE((rc < SWL_RC_OK), , ME, "WDS '%s' intf index not found", wdsIntfName);
-
-    pAD->wdsIntf = calloc(1, sizeof(wld_wds_intf_t));
-    ASSERT_NOT_NULL(pAD->wdsIntf, , ME, "memory allocation fails");
-
-    pAD->wdsIntf->active = true;
-    pAD->wdsIntf->name = strdup(wdsIntfName);
-    pAD->wdsIntf->index = index;
-    pAD->wdsIntf->ap = pAP;
-    memcpy(&pAD->wdsIntf->bStaMac, pAD->MACAddress, sizeof(swl_macBin_t));
-    amxc_llist_append(&pAP->llIntfWds, &pAD->wdsIntf->entry);
-
-    wld_event_trigger_callback(gWld_queue_wdsInterface, pAD->wdsIntf);
-}
-
-static void s_delWdsEntry(T_AssociatedDevice* pAD) {
-    ASSERT_NOT_NULL(pAD, , ME, "NULL");
-    ASSERT_NOT_NULL(pAD->wdsIntf, , ME, "NULL");
-    pAD->wdsIntf->active = false;
-    wld_event_trigger_callback(gWld_queue_wdsInterface, pAD->wdsIntf);
-    pAD->wdsIntf->index = -1;
-    amxc_llist_it_take(&pAD->wdsIntf->entry);
-    free(pAD->wdsIntf->name);
-    free(pAD->wdsIntf);
-    pAD->wdsIntf = NULL;
-}
-
 static void s_wdsCreatedEvt(void* pRef, char* ifName, char* wdsIntfName, swl_macBin_t* macAddress) {
-    T_AccessPoint* pAP = (T_AccessPoint*) pRef;
+    T_AccessPoint* pAP = wld_ad_getAssociatedApByMac(macAddress) ? : (T_AccessPoint*) pRef;
     ASSERT_NOT_NULL(pAP, , ME, "NULL");
     ASSERT_NOT_NULL(ifName, , ME, "NULL");
 
@@ -929,16 +908,16 @@ static void s_wdsCreatedEvt(void* pRef, char* ifName, char* wdsIntfName, swl_mac
     pAD->Active = true;
     /* AssociatedDevice should have only one WDS interface.
      * delete old one, if any is still there */
-    s_delWdsEntry(pAD);
+    wld_ad_delWdsEntry(pAD);
     /* and create new one */
-    s_addWdsEntry(pAP, pAD, wdsIntfName);
+    wld_ad_addWdsEntry(pAP, pAD, wdsIntfName);
 
     pAP->pFA->mfn_wvap_get_single_station_stats(pAD);
     wld_ad_add_connection_success(pAP, pAD);
 }
 
 static void s_wdsRemovedEvt(void* pRef, char* ifName, char* wdsIntfName, swl_macBin_t* macAddress) {
-    T_AccessPoint* pAP = (T_AccessPoint*) pRef;
+    T_AccessPoint* pAP = wld_ad_getAssociatedApByMac(macAddress) ? : (T_AccessPoint*) pRef;
     ASSERT_NOT_NULL(pAP, , ME, "NULL");
     ASSERT_NOT_NULL(ifName, , ME, "NULL");
 
@@ -946,9 +925,9 @@ static void s_wdsRemovedEvt(void* pRef, char* ifName, char* wdsIntfName, swl_mac
                     MAC_PRINT_ARG(macAddress->bMac), wdsIntfName);
 
     T_AssociatedDevice* pAD = wld_vap_find_asociatedDevice(pAP, macAddress);
-    ASSERT_NOT_NULL(pAD, , ME, "NULL");
+    ASSERT_NOT_NULL(pAD, , ME, "%s: Not found station %s", pAP->alias, swl_typeMacBin_toBuf32Ref(macAddress).buf);
 
-    s_delWdsEntry(pAD);
+    wld_ad_delWdsEntry(pAD);
 
     wld_ad_add_disconnection(pAP, pAD);
     wld_sensing_delCsiClientEntry(pAP->pRadio, macAddress);
@@ -993,11 +972,11 @@ static void s_handleAssocMsgAffiliatedSta(T_AccessPoint* pAP, T_AssociatedDevice
     ASSERT_NOT_NULL(afSta, , ME, "%s: create affiliatedSta (linkId:%u,mac:%s) failed for sta(%s)!", pAP->alias,
                     wld_mld_getLinkId(pAP->pSSID->pMldLink), swl_typeMacBin_toBuf32Ref(mac).buf,
                     pAD->Name);
-    afSta->active = true;
     afSta->mac = *mac;
     afSta->linkId = wld_mld_getLinkId(pAP->pSSID->pMldLink);
     afSta->lastDataDownlinkRate = pWirelessDevIE->maxDownlinkRateSupported;
     afSta->lastDataUplinkRate = pWirelessDevIE->maxUplinkRateSupported;
+    wld_ad_activateAfSta(pAD, afSta);
 
     /* add detected STA Profile in the Multi-Link */
     for(uint8_t i = 0; i < SWL_ARRAY_SIZE(pWirelessDevIE->ehtLinksMacAddress); i++) {
@@ -1012,8 +991,8 @@ static void s_handleAssocMsgAffiliatedSta(T_AccessPoint* pAP, T_AssociatedDevice
                             i, swl_typeMacBin_toBuf32Ref(&pWirelessDevIE->ehtLinksMacAddress[i]).buf,
                             pAD->Name);
             afSta->mac = pWirelessDevIE->ehtLinksMacAddress[i];
-            afSta->active = true;
             afSta->linkId = i;
+            wld_ad_activateAfSta(pAD, afSta);
         }
     }
 }
@@ -1036,7 +1015,9 @@ static void s_commonAssocReqCb(T_AccessPoint* pAP, swl_80211_mgmtFrame_t* frame,
         .seenOnChanspec = swl_chanspec_fromDm(pAP->pRadio->channel, pAP->pRadio->runningChannelBandwidth, pAP->pRadio->operatingFrequencyBand),
     };
     ssize_t parsedLen = swl_80211_parseInfoElementsBuffer(&wirelessDevIE, &parsingArgs, iesLen, iesData);
-    ASSERTW_FALSE(parsedLen < (ssize_t) iesLen, , ME, "Partial IEs parsing (%zi/%zu)", parsedLen, iesLen);
+    if(parsedLen < (ssize_t) iesLen) {
+        SAH_TRACEZ_WARNING(ME, "Partial IEs parsing (%zi/%zu)", parsedLen, iesLen);
+    }
     swl_macBin_t* mac = swl_mac_binIsNull(&wirelessDevIE.ehtMldMacAddress) ? &frame->transmitter : &wirelessDevIE.ehtMldMacAddress;
     SAH_TRACEZ_INFO(ME, "%s: create AssociatedDevice(%s) for Association Request from (%s)", pAP->alias,
                     swl_typeMacBin_toBuf32Ref(mac).buf,
@@ -1215,8 +1196,22 @@ static swl_80211_mgmtFrameHandlers_cb s_mgmtFrameTxStatusHandlers = {
 static void s_mgmtFrameTxStatusCb(void* pRef, void* pData _UNUSED, size_t frameLen, swl_80211_mgmtFrame_t* mgmtFrame, bool isAck _UNUSED) {
     T_AccessPoint* pAP = (T_AccessPoint*) pRef;
     ASSERT_NOT_NULL(pAP, , ME, "NULL");
+    ASSERT_NOT_NULL(pAP->pSSID, , ME, "NULL");
     ASSERT_NOT_NULL(mgmtFrame, , ME, "NULL");
-    swl_80211_handleMgmtFrame(pRef, (swl_bit8_t*) mgmtFrame, frameLen, &s_mgmtFrameTxStatusHandlers);
+
+    T_AccessPoint* transmitterAP = pAP;
+    if(!SWL_MAC_BIN_MATCHES(pAP->pSSID->BSSID, &mgmtFrame->bssid)) {
+        // If the event is received on the primary link, try to identify the link over which the frame was actually transmitted
+        SAH_TRACEZ_INFO(ME, "%s: ap mac ("MAC_PRINT_FMT ") does not match frame BSSID ("MAC_PRINT_FMT ")",
+                        pAP->alias,
+                        MAC_PRINT_ARG(pAP->pSSID->BSSID),
+                        MAC_PRINT_ARG(mgmtFrame->bssid.bMac));
+        T_SSID* pSSID = wld_mld_getLinkSsid(wld_mld_getNeighLinkByMacAddress(pAP->pSSID->pMldLink, &mgmtFrame->bssid));
+        transmitterAP = pSSID ? pSSID->AP_HOOK : NULL;
+    }
+
+    ASSERT_NOT_NULL(transmitterAP, , ME, "NULL");
+    swl_80211_handleMgmtFrame(transmitterAP, (swl_bit8_t*) mgmtFrame, frameLen, &s_mgmtFrameTxStatusHandlers);
 }
 
 swl_rc_ne wifiGen_setVapEvtHandlers(T_AccessPoint* pAP) {

@@ -311,6 +311,7 @@ swl_rc_ne wld_rad_nl80211_getSurveyInfo(T_Radio* pRadio, wld_nl80211_channelSurv
     uint32_t ifIndex = wld_rad_getFirstEnabledIfaceIndex(pRadio);
     wld_nl80211_channelSurveyParam_t config = {
         .selectFreqBand = pRadio->operatingFrequencyBand,
+        .radioChannel = pRadio->channel,
     };
     return wld_nl80211_getSurveyInfoExt(wld_nl80211_getSharedState(), ifIndex, &config, ppChanSurveyInfo, pnrChanSurveyInfo);
 }
@@ -319,7 +320,16 @@ swl_rc_ne wld_rad_nl80211_getSurveyInfo(T_Radio* pRadio, wld_nl80211_channelSurv
  * lowest period since last air stats calculation in ms
  * to avoid too small diff counters
  */
-#define MIN_AIR_STATS_REFRESH_PERIOD_MS 100
+#define MIN_AIR_STATS_REFRESH_PERIOD_MS 500
+static bool s_checkAirStatsTooRecentMs(wld_airStats_t* pStats, uint32_t nowTsMsU32) {
+    return (pStats && DELTA32(nowTsMsU32, pStats->timestamp) <= MIN_AIR_STATS_REFRESH_PERIOD_MS);
+}
+static bool s_checkAirStatsTooRecent(wld_airStats_t* pStats) {
+    swl_timeSpecMono_t nowTs;
+    swl_timespec_getMono(&nowTs);
+    uint32_t nowTsMsU32 = swl_timespec_toMs(&nowTs);
+    return s_checkAirStatsTooRecentMs(pStats, nowTsMsU32);
+}
 swl_rc_ne wld_rad_nl80211_getAirStatsFromSurveyInfo(T_Radio* pRadio, wld_airStats_t* pStats, wld_nl80211_channelSurveyInfo_t* pChanSurveyInfo) {
     ASSERT_NOT_NULL(pRadio, SWL_RC_INVALID_PARAM, ME, "NULL");
     ASSERT_NOT_NULL(pStats, SWL_RC_INVALID_PARAM, ME, "NULL");
@@ -344,7 +354,7 @@ swl_rc_ne wld_rad_nl80211_getAirStatsFromSurveyInfo(T_Radio* pRadio, wld_airStat
             SAH_TRACEZ_ERROR(ME, "%s: fail to alloc air stats cache", pRadio->Name);
             return SWL_RC_ERROR;
         }
-    } else if((nowTsMsU32 - pRadio->pLastAirStats->timestamp) <= MIN_AIR_STATS_REFRESH_PERIOD_MS) {
+    } else if(s_checkAirStatsTooRecentMs(pRadio->pLastAirStats, nowTsMsU32)) {
         SAH_TRACEZ_INFO(ME, "%s: too frequent polling: return cached air stats", pRadio->Name);
         memcpy(pStats, pRadio->pLastAirStats, sizeof(*pStats));
         return SWL_RC_OK;
@@ -408,6 +418,12 @@ swl_rc_ne wld_rad_nl80211_getAirStatsFromSurveyInfo(T_Radio* pRadio, wld_airStat
 swl_rc_ne wld_rad_nl80211_getAirstats(T_Radio* pRadio, wld_airStats_t* pStats) {
     ASSERT_NOT_NULL(pRadio, SWL_RC_INVALID_PARAM, ME, "NULL");
     ASSERT_NOT_NULL(pStats, SWL_RC_INVALID_PARAM, ME, "NULL");
+
+    if(s_checkAirStatsTooRecent(pRadio->pLastAirStats)) {
+        SAH_TRACEZ_INFO(ME, "%s: too recent measurement: return cached air stats", pRadio->Name);
+        memcpy(pStats, pRadio->pLastAirStats, sizeof(*pStats));
+        return SWL_RC_OK;
+    }
 
     memset(pStats, 0, sizeof(*pStats));
     uint32_t nChanSurveyInfo = 0;
@@ -699,7 +715,10 @@ swl_rc_ne wld_rad_nl80211_bgDfsStart(T_Radio* pRadio, wld_startBgdfsArgs_t* args
     int32_t index = 0;
     wld_rad_nl80211_getFirstEnabledVapLinkInfo(pRadio, &index, &ifMloLinkId);
 
-    return wld_nl80211_bgDfsStart(wld_nl80211_getSharedState(), index, ifMloLinkId, bgDfsChanspec);
+    swl_rc_ne rc = wld_nl80211_bgDfsStart(wld_nl80211_getSharedState(), index, ifMloLinkId, bgDfsChanspec);
+    ASSERT_TRUE(swl_rc_isOk(rc), rc, ME, "%s: fail to start bgDfs (index:%d, ifMloLinkId:%d, chSpec:%s) rc:%d",
+                pRadio->Name, index, ifMloLinkId, swl_typeChanspecExt_toBuf32Ref(&bgDfsChanspec).buf, rc);
+    return rc;
 }
 
 swl_rc_ne wld_rad_nl80211_bgDfsStop(T_Radio* pRadio) {

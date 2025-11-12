@@ -101,8 +101,10 @@ wld_secDmn_action_rc_ne wld_ap_hostapd_setEnableVap(T_AccessPoint* pAP, bool ena
 wld_secDmn_action_rc_ne wld_ap_hostapd_enableVap(T_AccessPoint* pAP, bool enable);
 
 swl_rc_ne wld_ap_hostapd_kickStation(T_AccessPoint* pAP, swl_macBin_t* mac, swl_IEEE80211deauthReason_ne reason);
+swl_rc_ne wld_ap_hostapd_cleanStation(T_AccessPoint* pAP, swl_macBin_t* mac);
 swl_rc_ne wld_ap_hostapd_deauthAllStations(T_AccessPoint* pAP);
 swl_rc_ne wld_ap_hostapd_disassocStation(T_AccessPoint* pAP, swl_macBin_t* mac, swl_IEEE80211deauthReason_ne reason);
+swl_rc_ne wld_ap_hostapd_deauthKnownStations(T_AccessPoint* pAP);
 swl_rc_ne wld_ap_hostapd_transferStation(T_AccessPoint* pAP, wld_transferStaArgs_t* params);
 swl_rc_ne wld_ap_hostapd_startWps(T_AccessPoint* pAP);
 
@@ -148,6 +150,7 @@ swl_rc_ne wld_ap_hostapd_requestRRMReport_ext(T_AccessPoint* pAP, const swl_macC
 swl_trl_e wld_hostapd_ap_getCfgParamSupp(T_AccessPoint* pAP, const char* param);
 swl_rc_ne wld_hostapd_ap_sendCfgParam(T_AccessPoint* pAP, const char* param, const char* value);
 bool wld_hostapd_ap_needWpaCtrlIface(T_AccessPoint* pAP);
+swl_rc_ne wld_ap_hostapd_getCfgInterface(T_AccessPoint* pAP, char* valStr, size_t valStrSize);
 
 const char* wld_hostapd_ap_selectApLinkIface(T_AccessPoint* pAP);
 bool wld_ap_hostapd_isMainStaMldLink(T_AccessPoint* pAP, swl_macBin_t* pMacBin);

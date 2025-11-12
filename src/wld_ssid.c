@@ -730,6 +730,44 @@ static void s_setSSIDConf_ocf(void* priv _UNUSED, amxd_object_t* object, const a
     SAH_TRACEZ_OUT(ME);
 }
 
+int16_t wld_ssid_getMLDLinkID(T_SSID* pSSID) {
+    ASSERTS_NOT_NULL(pSSID, -1, ME, "NULL");
+    return wld_mld_getLinkId(pSSID->pMldLink);
+}
+
+void wld_ssid_resetMloStats(T_SSID* pSSID) {
+    ASSERTS_NOT_NULL(pSSID, , ME, "NULL");
+    memset(&pSSID->accuMloStats, 0, sizeof(wld_stats_t));
+}
+
+swl_rc_ne wld_ssid_accuMloStats(T_SSID* pSSID, wld_stats_t* pDiffStats) {
+    ASSERTS_NOT_NULL(pSSID, SWL_RC_INVALID_PARAM, ME, "NULL");
+    ASSERTS_NOT_NULL(pDiffStats, SWL_RC_INVALID_PARAM, ME, "NULL");
+    wld_util_accumulateStats(&pSSID->accuMloStats, pDiffStats);
+    return SWL_RC_OK;
+}
+
+swl_rc_ne wld_ssid_getMloStats(T_SSID* pSSID, wld_stats_t* pOutStats) {
+    ASSERTS_NOT_NULL(pSSID, SWL_RC_INVALID_PARAM, ME, "NULL");
+    if(wld_ssid_getMLDLinkID(pSSID) < 0) {
+        return SWL_RC_NOT_AVAILABLE;
+    }
+    W_SWL_SETPTR(pOutStats, pSSID->accuMloStats);
+    return SWL_RC_OK;
+}
+
+swl_rc_ne wld_ssid_accuNetStats(T_SSID* pSSID, wld_stats_t* pDiffStats) {
+    ASSERTS_NOT_NULL(pSSID, SWL_RC_INVALID_PARAM, ME, "NULL");
+    ASSERTS_NOT_NULL(pDiffStats, SWL_RC_INVALID_PARAM, ME, "NULL");
+    wld_util_accumulateStats(&pSSID->stats, pDiffStats);
+    return SWL_RC_OK;
+}
+
+swl_rc_ne wld_ssid_getNetStats(T_SSID* pSSID, wld_stats_t* pOutStats) {
+    ASSERTS_NOT_NULL(pSSID, SWL_RC_INVALID_PARAM, ME, "NULL");
+    W_SWL_SETPTR(pOutStats, pSSID->stats);
+    return SWL_RC_OK;
+}
 
 static void s_copyEpStats(T_Stats* pStats, T_EndPointStats* pEpStats) {
     ASSERTS_NOT_NULL(pStats, , ME, "NULL");
@@ -761,7 +799,9 @@ static amxd_status_t s_updateSsidStatsValues(T_SSID* pSSID, amxd_object_t* stats
 
     } else if(debugIsVapPointer(pAP)) {
 
-        if((pAP->status != APSTI_ENABLED) || (pAP->pFA->mfn_wvap_update_ap_stats(pAP) < SWL_RC_OK)) {
+        if(pAP->status != APSTI_ENABLED) {
+            memset(&pSSID->stats, 0, sizeof(T_Stats));
+        } else if(pAP->pFA->mfn_wvap_update_ap_stats(pAP) < SWL_RC_OK) {
             /* Update the stats with Linux counters if we don't handle them in the vendor plugin. */
             wld_updateVAPStats(pAP, NULL);
         }
@@ -897,8 +937,15 @@ static void s_setMacAddress_pwf(void* priv _UNUSED, amxd_object_t* object, amxd_
                     pSSID->MACAddress[3], pSSID->MACAddress[4], pSSID->MACAddress[5]);
 
     swl_macBin_t mac = SWL_MAC_BIN_NEW();
-    if((SWL_MAC_CHAR_TO_BIN(&mac, pMacStr)) &&
-       (!SWL_MAC_BIN_MATCHES(pSSID->MACAddress, &mac))) {
+    if(!SWL_MAC_CHAR_TO_BIN(&mac, pMacStr)) {
+        SAH_TRACEZ_ERROR(ME, "MAC conversion failed %s", pMacStr);
+        return;
+    }
+    if(swl_mac_binIsNull(&mac)) {
+        SAH_TRACEZ_WARNING(ME, "[%s] SSID Mac Address is NULL: %s, skipping update", pSSID->Name, pMacStr);
+        return;
+    }
+    if(!SWL_MAC_BIN_MATCHES(pSSID->MACAddress, &mac)) {
         memcpy(pSSID->MACAddress, mac.bMac, ETHER_ADDR_LEN);
         T_EndPoint* pEP = (T_EndPoint*) pSSID->ENDP_HOOK;
         T_AccessPoint* pAP = (T_AccessPoint*) pSSID->AP_HOOK;
@@ -1040,9 +1087,13 @@ void syncData_SSID2OBJ(amxd_object_t* object, T_SSID* pS, int set) {
                       amxd_object_get_param_def(object, "SSID"),
                       amxd_object_get_param_value(object, "SSID"));
 
-        s_setMacAddress_pwf(NULL, object,
-                            amxd_object_get_param_def(object, "MACAddress"),
-                            amxd_object_get_param_value(object, "MACAddress"));
+        const amxc_var_t* savedMacVar = amxd_object_get_param_value(object, "MACAddress");
+        const char* savedMacStr = amxc_var_constcast(cstring_t, savedMacVar);
+        if(swl_mac_charIsValidStaMac((const swl_macChar_t*) savedMacStr)) {
+            s_setMacAddress_pwf(NULL, object,
+                                amxd_object_get_param_def(object, "MACAddress"),
+                                savedMacVar);
+        }
 
         if((amxp_timer_get_state(pS->enableSyncTimer) != amxp_timer_started) &&
            (amxp_timer_get_state(pS->enableSyncTimer) != amxp_timer_running)) {

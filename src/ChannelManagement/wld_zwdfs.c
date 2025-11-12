@@ -83,15 +83,15 @@ static wld_zwdfs_fsmState_e s_handleFsmStartEvent(const wld_zwdfs_fsmCtx_t* pCtx
     T_Radio* pRad = pCtx->pRad;
     ASSERT_NOT_NULL(pRad, ZWDFS_FSM_STATE_INIT, ME, "NULL");
     swl_rc_ne rc = SWL_RC_OK;
-    bool isBgDfsEnabled = (pRad->bgdfs_config.status != BGDFS_STATUS_OFF);
     s_setZwdfsTgtChspec((wld_zwdfs_fsmCtx_t*) pCtx, pRad->targetChanspec.chanspec);
     if(pRad->detailedState == CM_RAD_FG_CAC) {
         /* next state */
         return ZWDFS_FSM_STATE_FG_CLEARING;
     }
     if(!wld_rad_is_5ghz(pRad) ||
+       !swl_chanspec_isDfs(pRad->targetChanspec.chanspec) ||
        !wld_channel_is_band_passive(pRad->targetChanspec.chanspec) ||
-       !isBgDfsEnabled) {
+       (pRad->bgdfs_config.status != BGDFS_STATUS_IDLE)) {
         SAH_TRACEZ_INFO(ME, "%s: ZW_DFS direct switch to %u", pRad->Name, pRad->targetChanspec.chanspec.channel);
         SWL_CALL(pRad->pFA->mfn_wrad_setChanspec, pRad, pCtx->direct);
         /* next state */
@@ -109,9 +109,9 @@ static wld_zwdfs_fsmState_e s_handleFsmStartEvent(const wld_zwdfs_fsmCtx_t* pCtx
         args.bandwidth = wld_chanmgt_getCurBw(pRad);
     }
     SAH_TRACEZ_INFO(ME, "%s: ZW_DFS OFFLOAD CAC start", pRad->Name);
-    rc = pRad->pFA->mfn_wrad_bgdfs_start_ext(pRad, &args);
+    rc = wld_bgdfs_startExt(pRad, &args);
     if(rc < SWL_RC_OK) {
-        SAH_TRACEZ_INFO(ME, "%s: ZW_DFS error starting OFFLOAD CAC", pRad->Name);
+        SAH_TRACEZ_WARNING(ME, "%s: ZW_DFS error (%d) starting OFFLOAD CAC", pRad->Name, rc);
         SWL_CALL(pRad->pFA->mfn_wrad_setChanspec, pRad, pCtx->direct);
         /* next state */
         return ZWDFS_FSM_STATE_SWITCHING;
@@ -217,6 +217,27 @@ static void s_radioStatusChange(wld_radio_status_change_event_t* event) {
     case CM_RAD_FG_CAC:
     case CM_RAD_BG_CAC:
     case CM_RAD_BG_CAC_EXT:
+        if(isSameTgtChspec) {
+            if((pRad->detailedState) == CM_RAD_FG_CAC) {
+                fsm->fsmCtx.estimatedCacTime = wld_channel_get_band_clear_time(fsm->fsmCtx.tgtChSpec);
+            } else {
+                fsm->fsmCtx.estimatedCacTime = wld_channel_get_band_bg_clear_time(fsm->fsmCtx.tgtChSpec);
+            }
+            uint32_t zwdfsTmOut = WLD_ZWDFS_REQ_CHANGE_CS_TIMEOUT + fsm->fsmCtx.estimatedCacTime;
+            if(amxp_timer_remaining_time(fsm->fsmCtx.timer) > 0) {
+                amxp_timer_start(fsm->fsmCtx.timer, zwdfsTmOut);
+            }
+            uint32_t setChsTmOut = amxp_timer_remaining_time(pRad->timerReqChanspec);
+            if(zwdfsTmOut > setChsTmOut) {
+                SAH_TRACEZ_INFO(ME, "%s: update estimated setChanspec duration %d => %d",
+                                pRad->Name, setChsTmOut, zwdfsTmOut);
+                pRad->targetChanspec.estimatedChangeDuration = zwdfsTmOut;
+                if(setChsTmOut > 0) {
+                    amxp_timer_start(pRad->timerReqChanspec, zwdfsTmOut);
+                }
+            }
+        }
+        break;
     case CM_RAD_BG_CAC_NS:
     case CM_RAD_BG_CAC_EXT_NS:
         break;
@@ -253,32 +274,26 @@ static void s_zwdfsTimeout(amxp_timer_t* timer _UNUSED, void* userdata _UNUSED) 
     s_execFsm(fsm, ZWDFS_FSM_EVENT_STOP, &fsm->fsmCtx);
 }
 
-static void s_zwdfs_restart(wld_zwdfs_fsmCtx_t* pFsmCtx) {
-    ASSERT_NOT_NULL(pFsmCtx, , ME, "NULL");
-    wld_zwdfs_start(pFsmCtx->pRad, pFsmCtx->direct);
-}
-
 swl_rc_ne wld_zwdfs_start(T_Radio* pRad, bool direct) {
     ASSERT_NOT_NULL(pRad, SWL_RC_INVALID_PARAM, ME, "NULL");
     wld_zwdfs_fsm_t* fsm = (wld_zwdfs_fsm_t*) pRad->zwdfsData;
     ASSERTI_NOT_NULL(fsm, SWL_RC_ERROR, ME, "%s: invalid fsm", pRad->Name);
-    fsm->fsmCtx.pRad = pRad;
-    fsm->fsmCtx.direct = direct;
     amxp_timer_state_t timerState = amxp_timer_get_state(fsm->fsmCtx.timer);
     if((timerState == amxp_timer_running) || (timerState == amxp_timer_started)) {
-        SAH_TRACEZ_INFO(ME, "%s: delay restarting zwdfs", pRad->Name);
-        swla_delayExec_add((swla_delayExecFun_cbf) s_zwdfs_restart, &fsm->fsmCtx);
-        return wld_zwdfs_stop(pRad);
+        return SWL_RC_ERROR;
     }
+    fsm->fsmCtx.pRad = pRad;
+    fsm->fsmCtx.direct = direct;
     amxp_timer_delete(&fsm->fsmCtx.timer);
     int ret = amxp_timer_new(&fsm->fsmCtx.timer, s_zwdfsTimeout, pRad);
     ASSERT_FALSE(ret != 0, SWL_RC_ERROR, ME, "%s: error timer", pRad->Name);
     int timeout = WLD_ZWDFS_REQ_CHANGE_CS_TIMEOUT;
-    timeout += wld_channel_get_band_clear_time(pRad->targetChanspec.chanspec);
+    swl_rc_ne rc = s_execFsm(fsm, ZWDFS_FSM_EVENT_START, &fsm->fsmCtx);
+    timeout += fsm->fsmCtx.estimatedCacTime;
     amxp_timer_start(fsm->fsmCtx.timer, timeout);
     SAH_TRACEZ_INFO(ME, "%s: start ZWDFS on %s timeout=%d", pRad->Name,
                     swl_typeChanspec_toBuf32(pRad->targetChanspec.chanspec).buf, timeout);
-    return s_execFsm(fsm, ZWDFS_FSM_EVENT_START, &fsm->fsmCtx);
+    return rc;
 }
 
 swl_rc_ne wld_zwdfs_stop(T_Radio* pRad) {

@@ -156,8 +156,9 @@ bool wifiGen_init() {
     fta.mfn_wvap_status = wifiGen_vap_status;
     fta.mfn_wvap_enable = wifiGen_vap_enable;
     fta.mfn_wvap_sync = wifiGen_vap_sync;
-    fta.mfn_wvap_get_station_stats = wifiGen_get_station_stats;
-    fta.mfn_wvap_get_single_station_stats = wifiGen_get_single_station_stats;
+    fta.mfn_wvap_get_station_stats = wifiGen_vap_getStationStats;
+    fta.mfn_wvap_get_single_station_stats = wifiGen_vap_getSingleStationStats;
+    fta.mfn_wvap_update_rssi_stats = wifiGen_vap_updateRssiStats;
     fta.mfn_wvap_sec_sync = wifiGen_vap_sec_sync;
     fta.mfn_wvap_transfer_sta = wifiGen_vap_sta_transfer;
     fta.mfn_wvap_sendManagementFrame = wifiGen_vap_sendManagementFrame;
@@ -169,6 +170,7 @@ bool wifiGen_init() {
     fta.mfn_wvap_kick_sta = wifiGen_vap_kick_sta;
     fta.mfn_wvap_kick_sta_reason = wifiGen_vap_kick_sta_reason;
     fta.mfn_wvap_disassoc_sta_reason = wifiGen_vap_disassoc_sta_reason;
+    fta.mfn_wvap_clean_sta = wifiGen_vap_clean_sta;
     fta.mfn_wvap_multiap_update_type = wifiGen_vap_multiap_update_type;
     fta.mfn_wvap_multiap_update_profile = wifiGen_vap_multiap_update_profile;
     fta.mfn_wvap_multiap_update_vlanid = wifiGen_vap_multiap_update_vlanid;
@@ -180,6 +182,7 @@ bool wifiGen_init() {
     fta.mfn_wvap_deleted_neighbour = wifiGen_vap_deleted_neighbor;
     fta.mfn_wvap_set_discovery_method = wifiGen_vap_setDiscoveryMethod;
     fta.mfn_wvap_setMldUnit = wifiGen_vap_setMldUnit;
+    fta.mfn_wvap_getMloStats = wifiGen_vap_getMloStats;
 
     //endpoint functions
     fta.mfn_wendpoint_create_hook = wifiGen_ep_createHook;

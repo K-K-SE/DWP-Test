@@ -2157,6 +2157,9 @@ char* wldu_getLocalFile(char* buffer, size_t bufSize, char* path, char* format, 
 }
 
 swl_bandwidth_e wld_util_getMaxBwCap(wld_assocDev_capabilities_t* caps) {
+    if(caps->ehtCapabilities & M_SWL_STACAP_EHT_320MHZ_6GHZ) {
+        return SWL_BW_320MHZ;
+    }
     if(caps->vhtCapabilities & M_SWL_STACAP_VHT_SGI160) {
         return SWL_BW_160MHZ;
     }
@@ -2278,6 +2281,31 @@ amxd_status_t wld_util_statsObj2Var(amxc_var_t* map, amxd_object_t* statsObj) {
     swla_object_addChildParamsToMap(map, statsObj, "WmmBytesReceived");
     swla_object_addChildParamsToMap(map, statsObj, "WmmFailedBytesReceived");
     return status;
+}
+
+void wld_util_accumulateStats(T_Stats* pAccStats, T_Stats* pDiffStats) {
+    ASSERT_NOT_NULL(pAccStats, , ME, "NULL");
+    ASSERT_NOT_NULL(pDiffStats, , ME, "NULL");
+
+    pAccStats->BytesSent += pDiffStats->BytesSent;
+    pAccStats->BytesReceived += pDiffStats->BytesReceived;
+    pAccStats->PacketsSent += pDiffStats->PacketsSent;
+    pAccStats->PacketsReceived += pDiffStats->PacketsReceived;
+    pAccStats->ErrorsSent += pDiffStats->ErrorsSent;
+    pAccStats->ErrorsReceived += pDiffStats->ErrorsReceived;
+    pAccStats->RetransCount += pDiffStats->RetransCount;
+    pAccStats->DiscardPacketsSent += pDiffStats->DiscardPacketsSent;
+    pAccStats->DiscardPacketsReceived += pDiffStats->DiscardPacketsReceived;
+    pAccStats->UnicastPacketsSent += pDiffStats->UnicastPacketsSent;
+    pAccStats->UnicastPacketsReceived += pDiffStats->UnicastPacketsReceived;
+    pAccStats->MulticastPacketsSent += pDiffStats->MulticastPacketsSent;
+    pAccStats->MulticastPacketsReceived += pDiffStats->MulticastPacketsReceived;
+    pAccStats->BroadcastPacketsSent += pDiffStats->BroadcastPacketsSent;
+    pAccStats->BroadcastPacketsReceived += pDiffStats->BroadcastPacketsReceived;
+    pAccStats->UnknownProtoPacketsReceived += pDiffStats->UnknownProtoPacketsReceived;
+    pAccStats->FailedRetransCount += pDiffStats->FailedRetransCount;
+    pAccStats->RetryCount += pDiffStats->RetryCount;
+    pAccStats->MultipleRetryCount += pDiffStats->MultipleRetryCount;
 }
 
 void wld_util_updateStatusChangeInfo(wld_status_changeInfo_t* info, wld_status_e status) {

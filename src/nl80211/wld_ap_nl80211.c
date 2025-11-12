@@ -105,25 +105,6 @@ swl_rc_ne wld_ap_nl80211_delVapInterface(T_AccessPoint* pAP) {
     }
 }
 
-static bool s_matchVapIfSta(T_AccessPoint* pAP, wld_nl80211_stationInfo_t* pStationInfo) {
-    ASSERTS_NOT_NULL(pAP, false, ME, "NULL");
-    ASSERTS_NOT_NULL(pStationInfo, false, ME, "NULL");
-    ASSERTW_FALSE(swl_mac_binIsNull(&pStationInfo->macAddr), false, ME, "null mac addr");
-    int16_t apLinkId = wld_mld_getLinkId(pAP->pSSID->pMldLink);
-    if((pStationInfo->nrLinks > 0) && (apLinkId >= 0)) {
-        //match stations connected to AP MLD link
-        for(uint32_t i = 0; i < pStationInfo->nrLinks; i++) {
-            if(pStationInfo->linksInfo[i].linkId == apLinkId) {
-                return true;
-            }
-        }
-    } else if((pStationInfo->nrLinks == 0) && (apLinkId < 0)) {
-        //match legacy stations seen on legacy AP (non APMLD)
-        return true;
-    }
-    return false;
-}
-
 swl_rc_ne wld_ap_nl80211_getStationInfo(T_AccessPoint* pAP, const swl_macBin_t* pMac, wld_nl80211_stationInfo_t* pStationInfo) {
     ASSERT_NOT_NULL(pAP, SWL_RC_INVALID_PARAM, ME, "NULL");
     swl_rc_ne rc;
@@ -137,6 +118,7 @@ swl_rc_ne wld_ap_nl80211_getStationInfo(T_AccessPoint* pAP, const swl_macBin_t* 
             if(rc < SWL_RC_OK) {
                 break;
             }
+            pStationInfo->linkId = wld_ssid_nl80211_getPrefStaLinkId(pAP->pSSID, pStationInfo);
             return rc;
         }
     }
@@ -144,7 +126,8 @@ swl_rc_ne wld_ap_nl80211_getStationInfo(T_AccessPoint* pAP, const swl_macBin_t* 
     wld_nl80211_stationInfo_t stationInfo;
     rc = wld_nl80211_getStationInfo(wld_nl80211_getSharedState(), index, pMac, &stationInfo);
     ASSERTS_TRUE(swl_rc_isOk(rc), rc, ME, "fail to get single sta info");
-    if(s_matchVapIfSta(pAP, &stationInfo)) {
+    if(wld_ssid_nl80211_matchIfSta(pAP->pSSID, &stationInfo)) {
+        stationInfo.linkId = wld_ssid_nl80211_getPrefStaLinkId(pAP->pSSID, &stationInfo);
         W_SWL_SETPTR(pStationInfo, stationInfo);
         return SWL_RC_OK;
     }
@@ -161,14 +144,16 @@ swl_rc_ne wld_ap_nl80211_getAllStationsInfo(T_AccessPoint* pAP, wld_nl80211_stat
     swl_rc_ne rc = wld_nl80211_getAllStationsInfo(wld_nl80211_getSharedState(), index, &staInfo, &nrStation);
     W_SWL_SETPTR(pnrStation, nrStation);
     W_SWL_SETPTR(ppStationInfo, staInfo);
-    ASSERTS_TRUE(swl_rc_isOk(rc), rc, ME, "fail to get all sta info");
-    ASSERTS_NOT_NULL(staInfo, rc, ME, "no results");
     uint32_t nrApSta = 0;
-    wld_nl80211_stationInfo_t* pApStaInfo = calloc(nrStation, sizeof(wld_nl80211_stationInfo_t));
-    ASSERT_NOT_NULL(pApStaInfo, rc, ME, "memory allocation failed");
-    for(uint32_t i = 0; i < nrStation; i++) {
-        if(s_matchVapIfSta(pAP, &staInfo[i])) {
-            pApStaInfo[nrApSta++] = staInfo[i];
+    wld_nl80211_stationInfo_t* pApStaInfo = NULL;
+    if((nrStation > 0) && staInfo) {
+        pApStaInfo = calloc(nrStation, sizeof(wld_nl80211_stationInfo_t));
+        ASSERT_NOT_NULL(pApStaInfo, rc, ME, "memory allocation failed");
+        for(uint32_t i = 0; i < nrStation; i++) {
+            if(wld_ssid_nl80211_matchIfSta(pAP->pSSID, &staInfo[i])) {
+                staInfo[i].linkId = wld_ssid_nl80211_getPrefStaLinkId(pAP->pSSID, &staInfo[i]);
+                pApStaInfo[nrApSta++] = staInfo[i];
+            }
         }
     }
     W_SWL_FREE(staInfo);
@@ -187,6 +172,7 @@ swl_rc_ne wld_ap_nl80211_getAllStationsInfo(T_AccessPoint* pAP, wld_nl80211_stat
             if(rc < SWL_RC_OK) {
                 continue;
             }
+            wdsStaInfo.linkId = wld_ssid_nl80211_getPrefStaLinkId(pAP->pSSID, &wdsStaInfo);
             memcpy(&staInfo[nrStation], &wdsStaInfo, sizeof(wld_nl80211_stationInfo_t));
             nrStation++;
         }
@@ -214,7 +200,7 @@ swl_rc_ne wld_ap_nl80211_copyStationInfoToAssocDev(T_AccessPoint* pAP, T_Associa
     pAD->RxPacketCount = pStationInfo->rxPackets;
     pAD->TxPacketCount = pStationInfo->txPackets;
     pAD->TxFailures = pStationInfo->txFailed;
-    pAD->RxFailures = pStationInfo->rxFailed;
+    pAD->RxFailures = pStationInfo->rxErrors;
     pAD->Tx_Retransmissions = pStationInfo->txRetries;
 
     pAD->SignalStrength = pStationInfo->rssiDbm;
@@ -260,18 +246,18 @@ swl_rc_ne wld_ap_nl80211_copyStationInfoToAssocDev(T_AccessPoint* pAP, T_Associa
 
     swl_mcsStandard_e mcsStd = SWL_MAX(pStationInfo->txRate.mcsInfo.standard, pStationInfo->rxRate.mcsInfo.standard);
     swl_radStd_e operStd = swl_mcs_radStdFromMcsStd(mcsStd, pAP->pRadio->operatingFrequencyBand);
-    if(pAD->operatingStandard == SWL_RADSTD_AUTO) {
-        pAD->operatingStandard = operStd;
-    }
+    pAD->operatingStandard = SWL_MAX(pAD->operatingStandard, operStd);
 
-    if(mcsStd == SWL_MCS_STANDARD_EHT) {
+    if(pAD->operatingStandard == SWL_RADSTD_BE) {
         if(pStationInfo->nrLinks == 0) {
             pAD->mloMode = SWL_MLO_MODE_NA;
         } else if(pStationInfo->nrLinks == 1) {
             pAD->mloMode = SWL_MLO_MODE_SINGLE_LINK;
         }
     } else if(pStationInfo->nrLinks <= 1) {
-        pAD->mloMode = SWL_MLO_MODE_NA;
+        if(pAD->mloMode == SWL_MLO_MODE_UNKNOWN) {
+            pAD->mloMode = SWL_MLO_MODE_NA;
+        }
     }
     if((pStationInfo->nrLinks > 1) && (pAD->mloMode <= SWL_MLO_MODE_SINGLE_LINK)) {
         pAD->mloMode = SWL_MLO_MODE_ACTIVE_UNKNOWN;

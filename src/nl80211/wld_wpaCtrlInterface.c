@@ -244,7 +244,7 @@ void wld_wpaCtrlInterface_close(wld_wpaCtrlInterface_t* pIface) {
         const char* srvPath = wld_wpaCtrlConnection_getConnSrvPath(pIface->eventConn);
         if(!wld_wpaCtrlInterface_checkConnectionPath(pIface)) {
             SAH_TRACEZ_NOTICE(ME, "sock srv (%s) not found", srvPath);
-        } else if(!swl_rc_isOk(wld_wpaCtrlConnection_sendCmdCheckResponse(pIface->eventConn, "DETACH", "OK"))) {
+        } else if(!swl_rc_isOk(wld_wpaCtrlConnection_sendCmdCheckResponseExt(pIface->eventConn, "DETACH", "OK", 0))) {
             SAH_TRACEZ_ERROR(ME, "detach failed from (%s)", srvPath);
         }
     }
@@ -288,6 +288,12 @@ bool wld_wpaCtrlInterface_setConnectionInfo(wld_wpaCtrlInterface_t* pIface, cons
     wld_wpaCtrlConnection_setEvtHandlers(pIface->cmdConn, pIface, &evtHdlrs);
 
     return ret;
+}
+
+bool wld_wpaCtrlInterface_testConnection(const char* serverPath, const char* sockName) {
+    char reply[128] = {0};
+    swl_rc_ne rc = wld_wpaCtrl_queryToSock(serverPath, sockName, "PING", reply, sizeof(reply));
+    return (swl_rc_isOk(rc) && swl_str_startsWith(reply, "PONG"));
 }
 
 bool wld_wpaCtrlInterface_initWithSockName(wld_wpaCtrlInterface_t** ppIface, char* interfaceName, const char* serverPath, const char* sockName) {

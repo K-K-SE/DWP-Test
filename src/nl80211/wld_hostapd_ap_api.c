@@ -409,7 +409,7 @@ static bool s_setParam(T_AccessPoint* pAP, const char* param, const char* value,
          * If param is successfully set but has no specific applying action,
          * then reload whole save hostapd conf
          */
-        W_SWL_SETPTR(pAction, SECDMN_ACTION_OK_NEED_SIGHUP);
+        W_SWL_SETPTR(pAction, SWL_MAX(*pAction, SECDMN_ACTION_OK_NEED_SIGHUP));
     }
     return ret;
 }
@@ -844,6 +844,33 @@ swl_rc_ne wld_ap_hostapd_kickStation(T_AccessPoint* pAP, swl_macBin_t* mac, swl_
 }
 
 /**
+ * @brief clean a station from an AccessPoint
+ * @param pAP accesspoint
+ * @param mac address
+ * @return - SWL_RC_OK when the command is sent successfully
+ *         - Otherwise SWL_RC_ERROR
+ */
+swl_rc_ne wld_ap_hostapd_cleanStation(T_AccessPoint* pAP, swl_macBin_t* mac) {
+    ASSERTS_NOT_NULL(pAP, SWL_RC_INVALID_PARAM, ME, "NULL");
+    ASSERTS_NOT_NULL(mac, SWL_RC_INVALID_PARAM, ME, "NULL");
+
+    T_Radio* pR = pAP->pRadio;
+    ASSERTS_NOT_NULL(pR, SWL_RC_INVALID_PARAM, ME, "NULL");
+
+    swl_macChar_t macStr;
+    swl_mac_binToChar(&macStr, mac);
+
+    SAH_TRACEZ_INFO(ME, "%s: cleanmac %s - (%s)", pR->Name, pAP->alias, macStr.cMac);
+
+    char cmd[256] = {'\0'};
+    snprintf(cmd, sizeof(cmd), "DEAUTHENTICATE %s tx=0", macStr.cMac);
+
+    bool ret = s_sendHostapdCommand(pAP, cmd, "cleanStation");
+    ASSERT_TRUE(ret, SWL_RC_ERROR, ME, "%s: cleanStation %s - (%s) failed", pR->Name, pAP->alias, macStr.cMac);
+    return SWL_RC_OK;
+}
+
+/**
  * @brief deauthenticate all AP's stations
  * (default reason AUTH_NO_LONGER_VALID)
  *
@@ -1238,10 +1265,22 @@ swl_rc_ne wld_ap_hostapd_getStaInfo(T_AccessPoint* pAP, T_AssociatedDevice* pAD)
         pAD->assocCaps.currentSecurity = SWL_SECURITY_APMODE_UNKNOWN;
     }
     ASSERT_NOT_NULL(pAP, SWL_RC_INVALID_PARAM, ME, "NULL");
+    wld_wpaCtrlMngr_t* pMgr = wld_wpaCtrlInterface_getMgr(pAP->wpaCtrlInterface);
+    wld_secDmn_t* pSecDmn = wld_wpaCtrlMngr_getSecDmn(pMgr);
+    ASSERTS_NOT_NULL(pSecDmn, SWL_RC_INVALID_STATE, ME, "NULL");
+    ASSERTS_NOT_EQUALS(wld_secDmn_getCmdSupp(pSecDmn, "STA"), SWL_TRL_FALSE,
+                       SWL_RC_NOT_IMPLEMENTED, ME, "not supported STA cmd");
     char buff[WLD_L_BUF] = {0};
     snprintf(buff, sizeof(buff), "STA %.17s", pAD->Name);
     bool ret = wld_wpaCtrl_sendCmdSynced(pAP->wpaCtrlInterface, buff, buff, sizeof(buff) - 1);
     ASSERT_TRUE(ret, SWL_RC_ERROR, ME, "%s: Fail sta cmd: %s : ret %u", pAP->alias, buff, ret);
+    if(swl_str_matches(buff, "UNKNOWN COMMAND")) {
+        wld_secDmn_setCmdSupp(pSecDmn, "STA", SWL_TRL_FALSE);
+        SAH_TRACEZ_WARNING(ME, "not supported STA cmd");
+        return SWL_RC_NOT_IMPLEMENTED;
+    }
+    ASSERTW_FALSE(swl_str_matches(buff, "FAIL"), SWL_RC_NOT_AVAILABLE,
+                  ME, "%s: unknown sta %s to vap %s", pAP->alias, pAD->Name, pAP->name);
     ASSERTI_TRUE(swl_str_nmatchesIgnoreCase(buff, pAD->Name, strlen(pAD->Name)), SWL_RC_ERROR,
                  ME, "%s: wrong sta %s info: received(%s)",
                  pAP->alias, pAD->Name, buff);
@@ -1355,18 +1394,18 @@ swl_rc_ne wld_ap_hostapd_requestRRMReport_ext(T_AccessPoint* pAP, const swl_macC
     if(req->addNeighbor) {
         T_Radio* pRad = pAP->pRadio;
         if(req->channel != pRad->channel) {
-            swl_freqBandExt_e freqBand = swl_chanspec_operClassToFreq(pRad->operatingClass);
-            swl_operatingClass_t operClass = swl_chanspec_getOperClassDirect(pRad->channel, freqBand, SWL_BW_20MHZ);
-            ok = swl_str_catFormat(cmd, sizeof(cmd), "3302%.2x%.2x", operClass, pRad->channel);
+            swl_operatingClass_t operClass = swl_chanspec_getOperClassDirect(pRad->channel, pRad->operatingFrequencyBand, SWL_BW_20MHZ);
+            ok = swl_str_catFormat(cmd, sizeof(cmd), "3302%.2x%.2x", operClass ? : pRad->operatingClass, pRad->channel);
             ASSERT_TRUE(ok, SWL_RC_ERROR, ME, "adding AP Channel Report subelement failed");
         }
 
         amxc_llist_for_each(it, &pAP->neighbours) {
             T_ApNeighbour* neigh = amxc_llist_it_get_data(it, T_ApNeighbour, it);
             if(req->channel != neigh->channel) {
-                swl_freqBandExt_e freqBand = swl_chanspec_operClassToFreq(neigh->operatingClass);
-                swl_operatingClass_t operClass = swl_chanspec_getOperClassDirect(neigh->channel, freqBand, SWL_BW_20MHZ);
-                ok = swl_str_catFormat(cmd, sizeof(cmd), "3302%.2x%.2x", operClass, neigh->channel);
+                swl_chanspec_t chSpec = SWL_CHANSPEC_EMPTY;
+                swl_chanspec_findAllOperClassMatches(&chSpec, 1, neigh->operatingClass, SWL_OP_CLASS_COUNTRY_UNKNOWN, neigh->channel);
+                swl_operatingClass_t operClass = swl_chanspec_getOperClassDirect(neigh->channel, chSpec.band, SWL_BW_20MHZ);
+                ok = swl_str_catFormat(cmd, sizeof(cmd), "3302%.2x%.2x", operClass ? : neigh->operatingClass, neigh->channel);
                 ASSERT_TRUE(ok, SWL_RC_ERROR, ME, "adding AP Channel Report subelement failed");
             }
         }
@@ -1504,5 +1543,52 @@ const char* wld_hostapd_ap_selectApLinkIface(T_AccessPoint* pAP) {
     T_SSID* pLinkSSID = (swl_str_isEmpty(linkIface) ? pAP->pSSID : wld_ssid_getSsidByIfName(linkIface));
     free(linkIface);
     return wld_ssid_getIfName(pLinkSSID);
+}
+
+swl_rc_ne wld_ap_hostapd_deauthKnownStations(T_AccessPoint* pAP) {
+    ASSERTS_NOT_NULL(pAP, SWL_RC_INVALID_PARAM, ME, "NULL");
+    ASSERTS_TRUE(pAP->ActiveAssociatedDeviceNumberOfEntries > 0, SWL_RC_OK, ME, "%s: AP has not active stations", pAP->alias);
+    for(int i = 0; i < pAP->AssociatedDeviceNumberOfEntries; i++) {
+        T_AssociatedDevice* pAD = pAP->AssociatedDevice[i];
+        swl_macChar_t sta_mac_str;
+        swl_macBin_t* sta_mac_bin = (swl_macBin_t*) pAD->MACAddress;
+        swl_mac_binToChar(&sta_mac_str, sta_mac_bin);
+        if(pAD && pAD->Active) {
+            SAH_TRACEZ_INFO(ME, "%s:deauth known station %s", pAP->alias, sta_mac_str.cMac);
+            wld_ap_hostapd_kickStation(pAP, (swl_macBin_t*) pAD->MACAddress, SWL_IEEE80211_DEAUTH_REASON_STA_LEFT_IBSS);
+        }
+
+    }
+    return SWL_RC_OK;
+}
+
+swl_rc_ne wld_ap_hostapd_getCfgInterface(T_AccessPoint* pAP, char* valStr, size_t valStrSize) {
+    ASSERTS_NOT_NULL(pAP, SWL_RC_INVALID_PARAM, ME, "NULL");
+    T_SSID* pSSID = pAP->pSSID;
+    ASSERTS_NOT_NULL(pSSID, SWL_RC_INVALID_PARAM, ME, "NULL");
+    T_Radio* pRad = pAP->pRadio;
+    ASSERTS_NOT_NULL(pRad, SWL_RC_INVALID_PARAM, ME, "NULL");
+    ASSERTS_NOT_NULL(pRad->hostapd, SWL_RC_INVALID_STATE, ME, "NULL");
+    wld_hostapd_config_t* config = NULL;
+    bool ret = wld_hostapd_loadConfig(&config, pRad->hostapd->cfgFile);
+    ASSERTI_TRUE(ret, SWL_RC_ERROR, ME, "no saved config");
+    swl_rc_ne rc = SWL_RC_ERROR;
+    swl_mapEntry_t* entry = NULL;
+    swl_macBin_t* bssid = (swl_macBin_t*) pSSID->MACAddress;
+    swl_mapChar_t* configMap = wld_hostapd_getConfigMapByBssid(config, bssid);
+    if(!configMap) {
+        SAH_TRACEZ_INFO(ME, "%s: no section with bssid (%s) not found in %s",
+                        pAP->alias, swl_typeMacBin_toBuf32Ref(bssid).buf, pRad->hostapd->cfgFile);
+    } else if(((entry = swl_mapChar_getEntry(configMap, "interface")) == NULL) &&
+              ((entry = swl_mapChar_getEntry(configMap, "bss")) == NULL)) {
+        SAH_TRACEZ_INFO(ME, "%s: no iface for bssid (%s) in %s",
+                        pAP->alias, swl_typeMacBin_toBuf32Ref(bssid).buf, pRad->hostapd->cfgFile);
+    } else if(!swl_str_copy(valStr, valStrSize, swl_map_getEntryValueValue(configMap, entry))) {
+        SAH_TRACEZ_INFO(ME, "fail to copy result");
+    } else {
+        rc = SWL_RC_OK;
+    }
+    wld_hostapd_deleteConfig(config);
+    return rc;
 }
 

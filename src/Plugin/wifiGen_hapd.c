@@ -75,6 +75,7 @@
 #include "wifiGen_events.h"
 #include "wifiGen_fsm.h"
 #include "wifiGen_rad.h"
+#include "wld/wld_common.h"
 
 #define ME "genHapd"
 #define HOSTAPD_CONF_FILE_PATH_FORMAT "/tmp/%s_hapd.conf"
@@ -199,15 +200,48 @@ static void s_restoreMainAp(T_AccessPoint* pMainAP) {
     }
 }
 
-void wifiGen_hapd_restoreMainIface(T_Radio* pRad) {
+static void s_restoreMainIfaceAndCleanBSSs(T_Radio* pRad, bool clean) {
     ASSERT_NOT_NULL(pRad, , ME, "NULL");
     ASSERT_NOT_NULL(pRad->hostapd, , ME, "NULL");
     SWL_CALL(pRad->hostapd->handlers.writeCfgCb, pRad->hostapd, pRad);
-    s_restoreMainAp(wld_rad_hostapd_getCfgMainVap(pRad));
+    T_AccessPoint* pMainVap = wld_rad_hostapd_getCfgMainVap(pRad);
     T_AccessPoint* pAP = NULL;
     wld_rad_forEachAp(pAP, pRad) {
-        if(pAP->pSSID && wld_mld_isLinkUsable(pAP->pSSID->pMldLink)) {
-            s_restoreMainAp(wld_vap_get_vap(wld_hostapd_ap_selectApLinkIface(pAP)));
+        bool doClean = clean;
+        T_AccessPoint* pAPLink = wld_vap_get_vap(wld_hostapd_ap_selectApLinkIface(pAP));
+        // pre-create Radio main interface if matching the main link iface
+        // (case NoMLO, or radio disabled)
+        if(pAP == pMainVap) {
+            if(pAP == pAPLink) {
+                s_restoreMainAp(pAP);
+                continue;
+            }
+        }
+        // pre-create APMLD main link iface if used by more that one link
+        // otherwise hostapd will create it (case SLO)
+        if(pAP->pSSID && wld_mld_isLinkUsable(pAP->pSSID->pMldLink) && (wld_mld_countNeighUsableLinks(pAP->pSSID->pMldLink) > 1)) {
+            s_restoreMainAp(pAPLink);
+            if(pAP == pAPLink) {
+                continue;
+            }
+        }
+        if(doClean && !wld_vap_isDummyVap(pAP) && (pAP->index > 0)) {
+            SAH_TRACEZ_WARNING(ME, "%s: delete unused vap iface %s", pRad->Name, pAP->alias);
+            pRad->pFA->mfn_wrad_delvapif(pRad, pAP->alias);
+        }
+    }
+}
+
+void wifiGen_hapd_restoreMainIface(T_Radio* pRad) {
+    return s_restoreMainIfaceAndCleanBSSs(pRad, false);
+}
+
+void wifiGen_hapd_deauthKnownStations(T_Radio* pRad, bool noAck) {
+    T_AccessPoint* pAP;
+    wld_rad_forEachAp(pAP, pRad) {
+        wld_ap_hostapd_deauthKnownStations(pAP);
+        if(noAck) {
+            wld_vap_remove_all(pAP);
         }
     }
 }
@@ -259,8 +293,6 @@ static void s_onStopHapdCb(wld_secDmn_t* pSecDmn, void* userdata) {
     //finalize hapd cleanup
     wifiGen_hapd_stopDaemon(pRad);
     wld_rad_updateState(pRad, true);
-    //restore main iface if removed by hostapd
-    wifiGen_hapd_restoreMainIface(pRad);
 }
 
 static void s_onStartHapdCb(wld_secDmn_t* pSecDmn _UNUSED, void* userdata) {
@@ -294,6 +326,9 @@ static bool s_stopHapdCb(wld_secDmn_t* pSecDmn, void* userdata _UNUSED) {
     if(wld_wpaCtrlInterface_checkConnectionPath(pIface) && wld_secDmn_isActiveAlone(pSecDmn)) {
         swl_str_copy(sockName, sizeof(sockName), wld_wpaCtrlInterface_getConnectionSockName(pIface));
     }
+
+    wld_scan_stop(pRad);
+    wifiGen_hapd_deauthKnownStations(pRad, true);
     wld_wpaCtrlMngr_disconnect(pMgr);
     T_AccessPoint* pAP = NULL;
     wld_rad_forEachAp(pAP, pRad) {
@@ -304,8 +339,8 @@ static bool s_stopHapdCb(wld_secDmn_t* pSecDmn, void* userdata _UNUSED) {
     if(!swl_str_isEmpty(sockName)) {
         SAH_TRACEZ_WARNING(ME, "terminating hostapd over %s", wld_wpaCtrlInterface_getName(pIface));
         char reply[128] = {0};
-        swl_rc_ne rc = wld_wpaCtrl_queryToSock(HOSTAPD_CTRL_IFACE_DIR, sockName, "TERMINATE", reply, sizeof(reply));
-        ret = (swl_rc_isOk(rc) && swl_str_matches(reply, "OK"));
+        swl_rc_ne rc = wld_wpaCtrl_queryToSockExt(HOSTAPD_CTRL_IFACE_DIR, sockName, "TERMINATE", reply, sizeof(reply), 0);
+        ret = (swl_rc_isOk(rc) && ((rc == SWL_RC_CONTINUE) || swl_str_matches(reply, "OK")));
     }
     return ret;
 }
@@ -375,7 +410,7 @@ swl_rc_ne wifiGen_hapd_startDaemon(T_Radio* pRad) {
     ASSERT_NOT_NULL(pRad, SWL_RC_INVALID_PARAM, ME, "NULL");
     SAH_TRACEZ_WARNING(ME, "%s: Start hostapd", pRad->Name);
     //restore main iface if removed by hostapd
-    wifiGen_hapd_restoreMainIface(pRad);
+    s_restoreMainIfaceAndCleanBSSs(pRad, true);
     s_enableWpaCtrlIfaces(pRad);
     return wld_secDmn_start(pRad->hostapd);
 }
@@ -403,7 +438,8 @@ swl_rc_ne wifiGen_hapd_stopDaemon(T_Radio* pRad) {
 swl_rc_ne wifiGen_hapd_reloadDaemon(T_Radio* pRad) {
     ASSERTS_NOT_NULL(pRad, SWL_RC_INVALID_PARAM, ME, "NULL");
     SAH_TRACEZ_INFO(ME, "%s : Reload Hostapd", pRad->Name);
-    swl_rc_ne rc;
+    swl_rc_ne rc = SWL_RC_OK;
+    wifiGen_hapd_deauthKnownStations(pRad, true);
     if((wifiGen_hapd_countGrpMembers(pRad) < 2) ||
        ((rc = wld_rad_hostapd_reconfigure(pRad)) < SWL_RC_OK)) {
         rc = wld_secDmn_reload(pRad->hostapd);
@@ -418,7 +454,7 @@ void wifiGen_hapd_writeConfig(T_Radio* pRad) {
 static wld_wpaCtrlInterface_t* s_mainInterface(T_Radio* pRad) {
     ASSERTS_NOT_NULL(pRad, NULL, ME, "NULL");
     ASSERTS_NOT_NULL(pRad->hostapd, NULL, ME, "NULL");
-    return wld_wpaCtrlMngr_getFirstReadyInterface(pRad->hostapd->wpaCtrlMngr);
+    return wld_wpaCtrlMngr_getDefaultInterface(pRad->hostapd->wpaCtrlMngr);
 }
 
 bool wifiGen_hapd_isRunning(T_Radio* pRad) {
@@ -444,9 +480,7 @@ SWL_TABLE(sHapdStateDescMaps,
 swl_rc_ne wifiGen_hapd_getRadState(T_Radio* pRad, chanmgt_rad_state* pDetailedState) {
     ASSERTS_NOT_NULL(pRad, SWL_RC_INVALID_PARAM, ME, "NULL");
     wld_wpaCtrlInterface_t* mainIface = s_mainInterface(pRad);
-    ASSERTS_NOT_NULL(mainIface, SWL_RC_ERROR, ME, "%s: No main hapd wpactrl iface", pRad->Name);
-    ASSERTI_TRUE(wld_wpaCtrlInterface_isReady(mainIface), SWL_RC_ERROR,
-                 ME, "%s: main wpactrl iface is not ready", pRad->Name);
+    ASSERTI_NOT_NULL(mainIface, SWL_RC_ERROR, ME, "%s: No main hapd wpactrl iface", pRad->Name);
     char reply[1024] = {0};
     char state[64] = {0};
     if((!wld_wpaCtrl_sendCmdSynced(mainIface, "STATUS", reply, sizeof(reply) - 1)) ||

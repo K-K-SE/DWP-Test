@@ -773,6 +773,10 @@ static bool s_setVapCommonConfig(T_AccessPoint* pAP, swl_mapChar_t* vapConfigMap
     }
     swl_macChar_t bssidStr;
     SWL_MAC_BIN_TO_CHAR(&bssidStr, pSSID->BSSID);
+    if(!swl_mac_charIsValidStaMac(&bssidStr)) {
+        SAH_TRACEZ_WARNING(ME, "%s: skip due to invalid bssid", pAP->alias);
+        return false;
+    }
     swl_mapChar_add(vapConfigMap, "bssid", bssidStr.cMac);
     swl_mapChar_add(vapConfigMap, "use_driver_iface_addr", "1");
     if(strlen(pAP->bridgeName) > 0) {
@@ -1017,7 +1021,7 @@ static bool s_setVapCommonConfig(T_AccessPoint* pAP, swl_mapChar_t* vapConfigMap
 
     bool isIEEE80211k = pAP->IEEE80211kEnable && pRad->IEEE80211kSupported;
     // Enable neighbor report via radio measurements
-    swl_mapCharFmt_addValInt32(vapConfigMap, "rrm_neighbor_report", isIEEE80211k);
+    swl_mapCharFmt_addValInt32(vapConfigMap, "rrm_neighbor_report", isIEEE80211k && pAP->SSIDAdvertisementEnabled);
     // Enable beacon report via radio measurements
     swl_mapCharFmt_addValInt32(vapConfigMap, "rrm_beacon_report", isIEEE80211k);
     // set rnr is supported by hostapd
@@ -1065,7 +1069,7 @@ static void s_setVapWpsConfig(T_AccessPoint* pAP, swl_mapChar_t* vapConfigMap) {
         swl_mapChar_add(vapConfigMap, "wps_state", "0");
         return;
     }
-    bool wps_enable = (pAP->WPS_Enable &&
+    bool wps_enable = (pAP->WPS_Enable && pAP->SSIDAdvertisementEnabled &&
                        ((!pAP->secModeEnabled && pAP->WPS_CertMode) ||
                         (!swl_security_isApModeWEP(pAP->secModeEnabled)) ||
                         (!pAP->WPS_Configured)));

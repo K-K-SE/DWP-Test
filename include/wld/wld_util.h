@@ -266,7 +266,6 @@ void convStrToHex(uint8_t* pbDest, int destSize, const char* pbSrc, int srcSize)
 int get_pattern_string(const char* arg, uint8_t* pattern);
 
 /* libc5 combatability just declare them */
-char* if_indextoname(unsigned int __ifindex, char* __ifname);
 unsigned int if_nametoindex(const char* __ifname);
 
 
@@ -354,6 +353,15 @@ amxd_status_t wld_util_stats2Obj(amxd_object_t* obj, T_Stats* stats);
  * @return amxd_status_t return code
  */
 amxd_status_t wld_util_statsObj2Var(amxc_var_t* map, amxd_object_t* statsObj);
+
+/**
+ * @brief add stats diff to accumulated stats
+ *
+ * @param pAccStats pointer to the accumulated stats
+ * @param pDiffStats pointer to the diff stats to be added to accu
+ * @return void
+ */
+void wld_util_accumulateStats(wld_stats_t* pAccStats, wld_stats_t* pDiffStats);
 
 void wld_util_initCustomAlias(amxd_trans_t* trans, amxd_object_t* object);
 

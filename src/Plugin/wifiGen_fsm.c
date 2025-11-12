@@ -335,12 +335,15 @@ static bool s_doEnableAp(T_AccessPoint* pAP, T_Radio* pRad) {
     ASSERTI_TRUE(pRad->enable, true, ME, "%s: radio disabled", pRad->Name);
     ASSERTI_TRUE(wifiGen_hapd_isAlive(pRad), true, ME, "%s: hostapd stopped", pRad->Name);
     T_AccessPoint* pMainAPCur = wld_rad_hostapd_getRunMainVap(pRad);
-    ASSERT_NOT_NULL(pMainAPCur, true, ME, "%s: no main vap iface for rad %s", pAP->alias, pRad->Name);
+    if(pMainAPCur == NULL) {
+        SAH_TRACEZ_WARNING(ME, "%s: no main vap iface for rad %s", pAP->alias, pRad->Name);
+    }
+
     bool enable = pAP->enable;
     SAH_TRACEZ_INFO(ME, "%s: enable vap %d", pAP->alias, enable);
     wld_secDmn_action_rc_ne rc;
     T_AccessPoint* pMainAPCfg = wld_rad_hostapd_getCfgMainVap(pRad);
-    bool mainIfaceChanged = ((pMainAPCur != pMainAPCfg) && ((pAP == pMainAPCur) || (pAP == pMainAPCfg)));
+    bool mainIfaceChanged = ((pMainAPCur != pMainAPCfg) && ((pMainAPCur == NULL) || (pAP == pMainAPCur) || (pAP == pMainAPCfg)));
     bool wpaCtrlEnaChanged = (wld_wpaCtrlInterface_checkConnectionPath(pAP->wpaCtrlInterface) != wld_hostapd_ap_needWpaCtrlIface(pAP));
     if(mainIfaceChanged || wpaCtrlEnaChanged) {
         if(wld_rad_hasMloSupport(pRad)) {
@@ -412,26 +415,16 @@ static bool s_doRadSync(T_Radio* pRad) {
     return true;
 }
 
-static void s_deauthAllRadSta(T_Radio* pRad, bool noAck) {
-    T_AccessPoint* pAP;
-    wld_rad_forEachAp(pAP, pRad) {
-        wld_ap_hostapd_deauthAllStations(pAP);
-        if(noAck) {
-            wld_vap_remove_all(pAP);
-        }
-    }
-}
-
 static bool s_doStopHostapd(T_Radio* pRad) {
     ASSERTI_TRUE(wld_secDmn_hasAvailableCtrlIface(pRad->hostapd), true, ME, "%s: hapd has no available socket", pRad->Name);
     ASSERTI_TRUE(wld_dmn_isEnabled(pRad->hostapd->dmnProcess), true, ME, "%s: hapd stopped", pRad->Name);
-    if(isBitSetLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_DISABLE_RAD)) {
-        /*
-         * as we are stopping radio, no need to wait for deauth notif
-         * so we can cleanup ap's AD list
-         */
-        s_deauthAllRadSta(pRad, true);
-    }
+    /*
+     * as we are stopping radio, no need to wait for deauth notif
+     * so we can cleanup ap's AD list
+     */
+    wifiGen_hapd_deauthKnownStations(pRad, true);
+    wld_scan_stop(pRad);
+
     swl_rc_ne rc;
     if(wld_secDmn_checkRestartNeeded(pRad->hostapd)) {
         SAH_TRACEZ_INFO(ME, "%s: restarting hostapd", pRad->Name);
@@ -446,6 +439,10 @@ static bool s_doStopHostapd(T_Radio* pRad) {
         return true;
     }
     ASSERTI_TRUE(wifiGen_hapd_isStarted(pRad), true, ME, "%s: hostapd instance not started", pRad->Name);
+    if(wld_secDmn_isRestarting(pRad->hostapd)) {
+        SAH_TRACEZ_WARNING(ME, "%s: hostapd instance is restarting: let's stop afterwards", pRad->Name);
+        return true;
+    }
     SAH_TRACEZ_INFO(ME, "%s: stop hostapd", pRad->Name);
     rc = wifiGen_hapd_stopDaemon(pRad);
     SAH_TRACEZ_INFO(ME, "%s: stop hostapd returns rc : %d", pRad->Name, rc);
@@ -454,6 +451,12 @@ static bool s_doStopHostapd(T_Radio* pRad) {
      * Therefore, hapd rad iface need to be disabled to force stop all vaps
      */
     if((rc == SWL_RC_CONTINUE) && (wifiGen_hapd_countGrpMembers(pRad) > 1)) {
+        if(isBitSetLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_MOD_MLD) &&
+           wld_rad_hostapd_hasActiveApMld(pRad, 2)) {
+            SAH_TRACEZ_INFO(ME, "%s: let mld handler manage radio disabling", pRad->Name);
+            wld_rad_fsm_clearFsmBitForAll(pRad, GEN_FSM_DISABLE_HOSTAPD);
+            return true;
+        }
         SAH_TRACEZ_INFO(ME, "%s: need to disable hostapd", pRad->Name);
         setBitLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_DISABLE_HOSTAPD);
     }
@@ -470,6 +473,10 @@ static bool s_doConfHostapd(T_Radio* pRad) {
 static bool s_doUpdateHostapd(T_Radio* pRad) {
     ASSERTI_TRUE(wifiGen_hapd_isRunning(pRad), true, ME, "%s: hostapd stopped", pRad->Name);
     ASSERTI_TRUE(wifiGen_hapd_isStarted(pRad), true, ME, "%s: hostapd instance not started", pRad->Name);
+    if(wld_secDmn_isGrpRestarting(pRad->hostapd)) {
+        SAH_TRACEZ_WARNING(ME, "%s: hostapd group is restarting: skip immediate update", pRad->Name);
+        return true;
+    }
 
     wifiGen_hapd_restoreMainIface(pRad);
     SAH_TRACEZ_INFO(ME, "%s: reload hostapd", pRad->Name);
@@ -508,6 +515,18 @@ static void s_syncOnRadUp(void* userData, char* ifName, bool state) {
         } else {
             SAH_TRACEZ_WARNING(ME, "%s: enable hostapd iface %s expected to start", pRad->Name, ifName);
             setBitLongArray(pRad->fsmRad.FSM_BitActionArray, FSM_BW, GEN_FSM_ENABLE_HOSTAPD);
+        }
+        if(wld_rad_hasMloSupport(pRad)) {
+            T_AccessPoint* pTmpAP = NULL;
+            wld_rad_forEachAp(pTmpAP, pRad) {
+                if(!pTmpAP->pSSID || wld_vap_isDummyVap(pTmpAP)) {
+                    continue;
+                }
+                if(!state && !wld_mld_isLinkUsable(pTmpAP->pSSID->pMldLink)) {
+                    continue;
+                }
+                setBitLongArray(pTmpAP->fsm.FSM_BitActionArray, FSM_BW, GEN_FSM_MOD_MLD);
+            }
         }
         wld_rad_doCommitIfUnblocked(pRad);
         return;
@@ -559,12 +578,12 @@ static void s_registerHadpRadEvtHandlers(wld_secDmn_t* hostapd) {
 
 static bool s_doStartHostapd(T_Radio* pRad) {
     wld_secDmn_setRestartNeeded(pRad->hostapd, false);
-    ASSERTS_TRUE(wifiGen_hapd_isStartable(pRad), true, ME, "%s: missing enabling conds", pRad->Name);
+    ASSERTI_TRUE(wifiGen_hapd_isStartable(pRad), true, ME, "%s: missing enabling conds", pRad->Name);
     if(wld_secDmn_isRestarting(pRad->hostapd)) {
         SAH_TRACEZ_INFO(ME, "%s: hostapd already is restarting: no need to force immediate start", pRad->Name);
         return true;
     }
-    ASSERTS_FALSE(wifiGen_hapd_isStarted(pRad), true, ME, "%s: hostapd already started", pRad->Name);
+    ASSERTI_FALSE(wifiGen_hapd_isStarted(pRad), true, ME, "%s: hostapd already started", pRad->Name);
     SAH_TRACEZ_INFO(ME, "%s: start hostapd", pRad->Name);
     swl_rc_ne rc = wifiGen_hapd_startDaemon(pRad);
     SAH_TRACEZ_INFO(ME, "%s: start hostapd returns rc : %d", pRad->Name, rc);
@@ -573,12 +592,20 @@ static bool s_doStartHostapd(T_Radio* pRad) {
      * Therefore, hapd rad iface need to be enabled to force starting main rad iface and vaps
      */
     if((rc == SWL_RC_DONE) && (wifiGen_hapd_countGrpMembers(pRad) > 1)) {
-        SAH_TRACEZ_INFO(ME, "%s: need to enable hostapd", pRad->Name);
-        wld_rad_hostapd_enable(pRad);
-        //update hostapd conf to consider changed configs while it was disabled
-        //+reconnect wpactrlMgr to update wpactrl connections (of added/removed BSSs)
-        wld_wpaCtrlMngr_disconnect(wld_secDmn_getWpaCtrlMgr(pRad->hostapd));
-        setBitLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_UPDATE_HOSTAPD);
+        wld_wpaCtrlMngr_t* pMgr = wld_secDmn_getWpaCtrlMgr(pRad->hostapd);
+        if(!wld_wpaCtrlMngr_isConnected(pMgr)) {
+            wld_wpaCtrlMngr_checkAllIfaces(pMgr);
+        }
+        chanmgt_rad_state detState = CM_RAD_UNKNOWN;
+        wifiGen_hapd_getRadState(pRad, &detState);
+        if(detState == CM_RAD_DOWN) {
+            SAH_TRACEZ_INFO(ME, "%s: need to enable hostapd", pRad->Name);
+            wld_rad_hostapd_enable(pRad);
+            //update hostapd conf to consider changed configs while it was disabled
+            //+reconnect wpactrlMgr to update wpactrl connections (of added/removed BSSs)
+            wld_wpaCtrlMngr_disconnect(pMgr);
+            setBitLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_UPDATE_HOSTAPD);
+        }
     }
 
     s_registerHadpRadEvtHandlers(pRad->hostapd);
@@ -594,13 +621,15 @@ static bool s_doDisableHostapd(T_Radio* pRad) {
         SAH_TRACEZ_INFO(ME, "%s: hapd iface already disabled", pRad->Name);
         return true;
     }
-    if(isBitSetLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_DISABLE_RAD)) {
-        /*
-         * as we are stopping radio, no need to wait for deauth notif
-         * so we can cleanup ap's AD list
-         */
-        s_deauthAllRadSta(pRad, true);
+    if(wld_secDmn_isGrpRestarting(pRad->hostapd)) {
+        SAH_TRACEZ_WARNING(ME, "%s: hostapd group is restarting: skip immediate disabling", pRad->Name);
+        return true;
     }
+    /*
+     * as we are stopping/toggling radio, no need to wait for deauth notif
+     * so we can cleanup ap's AD list
+     */
+    wifiGen_hapd_deauthKnownStations(pRad, true);
     wld_rad_hostapd_disable(pRad);
     pRad->fsmRad.timeout_msec = 500;
     return true;
@@ -608,8 +637,8 @@ static bool s_doDisableHostapd(T_Radio* pRad) {
 
 static bool s_doEnableHostapd(T_Radio* pRad) {
     ASSERTS_TRUE(wifiGen_hapd_isAlive(pRad), true, ME, "%s: hostapd stopped", pRad->Name);
-    if(wld_secDmn_isRestarting(pRad->hostapd)) {
-        SAH_TRACEZ_INFO(ME, "%s: hostapd already is restarting: no need to force immediate enabling", pRad->Name);
+    if(wld_secDmn_isGrpRestarting(pRad->hostapd)) {
+        SAH_TRACEZ_WARNING(ME, "%s: hostapd group is restarting: skip immediate enabling", pRad->Name);
         return true;
     }
     wld_rad_hostapd_enable(pRad);

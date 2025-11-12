@@ -197,16 +197,83 @@ static swl_rc_ne s_parseMloLink(struct nlattr* tb[], wld_nl80211_mloLinkInfo_t* 
     pMloLink->linkId = nla_get_u8(tb[NL80211_ATTR_MLO_LINK_ID]);
     NLA_GET_DATA(pMloLink->linkMac.bMac, tb[NL80211_ATTR_MAC], SWL_MAC_BIN_LEN);
     NLA_GET_DATA(pMloLink->mldMac.bMac, tb[NL80211_ATTR_MLD_ADDR], SWL_MAC_BIN_LEN);
-    NLA_GET_VAL(pMloLink->stats.txBytes, nla_get_u64, tb[NL80211_STA_INFO_TX_BYTES64]);
-    NLA_GET_VAL(pMloLink->stats.rxBytes, nla_get_u64, tb[NL80211_STA_INFO_RX_BYTES64]);
-    NLA_GET_VAL(pMloLink->stats.txPackets, nla_get_u32, tb[NL80211_STA_INFO_TX_PACKETS]);
-    NLA_GET_VAL(pMloLink->stats.rxPackets, nla_get_u32, tb[NL80211_STA_INFO_RX_PACKETS]);
-    NLA_GET_VAL(pMloLink->stats.txRetries, nla_get_u32, tb[NL80211_STA_INFO_TX_RETRIES]);
-    NLA_GET_VAL(pMloLink->stats.rxRetries, nla_get_u32, tb[NL80211_STA_INFO_RX_RETRIES]);
-    NLA_GET_VAL(pMloLink->stats.txErrors, nla_get_u32, tb[NL80211_STA_INFO_TX_FAILED]);
-    NLA_GET_VAL(pMloLink->stats.rxErrors, nla_get_u64, tb[NL80211_STA_INFO_RX_DROP_MISC]);
-    NLA_GET_VAL(pMloLink->stats.rssiDbm, nla_get_u8, tb[NL80211_STA_INFO_SIGNAL]);
-    NLA_GET_VAL(pMloLink->stats.rssiAvgDbm, nla_get_u8, tb[NL80211_STA_INFO_SIGNAL_AVG]);
+    return SWL_RC_OK;
+}
+
+static swl_rc_ne s_parseMloLinkStats(struct nlattr* tb[], wld_nl80211_mloLinkInfoStats_t* pMloLinkStats) {
+    ASSERTS_NOT_NULL(pMloLinkStats, SWL_RC_INVALID_PARAM, ME, "NULL");
+    ASSERTS_NOT_NULL(tb, SWL_RC_INVALID_PARAM, ME, "NULL");
+
+    wld_nl80211_mloLinkInfoStats_t oldStats = *pMloLinkStats;
+
+    /* In Linux < 6.4 version, MLO (Multi-Link Operation) is not officially
+     * supported in mainline cfg80211 or mac80211, so there is no native support to retrieve
+     * per-link station statistics
+     */
+    if(tb[NL80211_STA_INFO_TX_BYTES64]) {
+        pMloLinkStats->txBytes = nla_get_u64(tb[NL80211_STA_INFO_TX_BYTES64]);
+    } else if(tb[NL80211_STA_INFO_TX_BYTES]) {
+        pMloLinkStats->txBytes = nla_get_u32(tb[NL80211_STA_INFO_TX_BYTES]);
+    }
+    if(tb[NL80211_STA_INFO_RX_BYTES64]) {
+        pMloLinkStats->rxBytes = nla_get_u64(tb[NL80211_STA_INFO_RX_BYTES64]);
+    } else if(tb[NL80211_STA_INFO_RX_BYTES]) {
+        pMloLinkStats->rxBytes = nla_get_u32(tb[NL80211_STA_INFO_RX_BYTES]);
+    }
+    if(tb[NL80211_STA_INFO_TX_PACKETS]) {
+        pMloLinkStats->txPackets = nla_get_u32(tb[NL80211_STA_INFO_TX_PACKETS]);
+    }
+    if(tb[NL80211_STA_INFO_RX_PACKETS]) {
+        pMloLinkStats->rxPackets = nla_get_u32(tb[NL80211_STA_INFO_RX_PACKETS]);
+    }
+    if(tb[NL80211_STA_INFO_TX_RETRIES]) {
+        pMloLinkStats->txRetries = nla_get_u32(tb[NL80211_STA_INFO_TX_RETRIES]);
+    }
+    if(tb[NL80211_STA_INFO_TX_FAILED]) {
+        pMloLinkStats->txErrors = nla_get_u32(tb[NL80211_STA_INFO_TX_FAILED]);
+    }
+    if(tb[NL80211_STA_INFO_RX_DROP_MISC]) {
+        pMloLinkStats->rxErrors = nla_get_u64(tb[NL80211_STA_INFO_RX_DROP_MISC]);
+    }
+    if(tb[NL80211_STA_INFO_SIGNAL]) {
+        pMloLinkStats->rssiDbm = nla_get_u8(tb[NL80211_STA_INFO_SIGNAL]);
+    }
+    if(tb[NL80211_STA_INFO_SIGNAL_AVG]) {
+        pMloLinkStats->rssiAvgDbm = nla_get_u8(tb[NL80211_STA_INFO_SIGNAL_AVG]);
+    }
+
+    bool hasNewStats = (memcmp(&oldStats, pMloLinkStats, sizeof(oldStats)) != 0);
+    pMloLinkStats->available |= hasNewStats;
+    if(!pMloLinkStats->available) {
+        return SWL_RC_NOT_AVAILABLE;
+    }
+
+    return SWL_RC_OK;
+}
+
+static swl_rc_ne s_fillMissingMloLinkStats(wld_nl80211_stationInfo_t* pStation) {
+    ASSERTS_NOT_NULL(pStation, SWL_RC_INVALID_PARAM, ME, "NULL");
+    /*
+     * When per-link stats are not supported by the kernel
+     * provide an rough estimation with averaged station aggregated traffic counters,
+     * over the links, and assume same signal strength
+     */
+    for(uint32_t i = 0; i < pStation->nrLinks; i++) {
+        wld_nl80211_mloLinkInfoStats_t* pMloLinkStats = &pStation->linksInfo[i].stats;
+        if(pMloLinkStats->available) {
+            continue;
+        }
+        pMloLinkStats->txBytes = pStation->txBytes / pStation->nrLinks;
+        pMloLinkStats->rxBytes = pStation->rxBytes / pStation->nrLinks;
+        pMloLinkStats->txPackets = pStation->txPackets / pStation->nrLinks;
+        pMloLinkStats->rxPackets = pStation->rxPackets / pStation->nrLinks;
+        pMloLinkStats->txRetries = pStation->txRetries / pStation->nrLinks;
+        pMloLinkStats->txErrors = pStation->txFailed / pStation->nrLinks;
+        pMloLinkStats->rxErrors = pStation->rxErrors / pStation->nrLinks;
+
+        pMloLinkStats->rssiDbm = pStation->rssiDbm;
+        pMloLinkStats->rssiAvgDbm = pStation->rssiAvgDbm;
+    }
     return SWL_RC_OK;
 }
 
@@ -909,7 +976,11 @@ static swl_rc_ne s_parseSuppFeatures(struct nlattr* tb[], wld_nl80211_wiphyInfo_
             pWiphy->suppFeatures.dfsOffload = s_extFeatureIsSet(extFeat, extFeatLen, NL80211_EXT_FEATURE_DFS_OFFLOAD);
         }
         pWiphy->suppFeatures.scanDwell = s_extFeatureIsSet(extFeat, extFeatLen, NL80211_EXT_FEATURE_SET_SCAN_DWELL);
-        pWiphy->suppFeatures.backgroundRadar = s_extFeatureIsSet(extFeat, extFeatLen, NL80211_EXT_FEATURE_RADAR_BACKGROUND);
+        if(s_extFeatureIsSet(extFeat, extFeatLen, NL80211_EXT_FEATURE_RADAR_BACKGROUND) &&
+           NL80211_CMD_IS_SPECIFIED(NL80211_CMD_RADAR_DETECT) &&
+           NL80211_ATTR_IS_SPECIFIED(NL80211_ATTR_RADAR_BACKGROUND)) {
+            pWiphy->suppFeatures.backgroundRadar = true;
+        }
 
     }
     return SWL_RC_OK;
@@ -1104,7 +1175,10 @@ static swl_rc_ne s_parseRateInfo(struct nlattr* pBitrateAttributre, wld_nl80211_
     ratePolicy[NL80211_RATE_INFO_EHT_MCS].type = NLA_U8;
     ratePolicy[NL80211_RATE_INFO_EHT_NSS].type = NLA_U8;
     ratePolicy[NL80211_RATE_INFO_EHT_GI].type = NLA_U8;
-    ratePolicy[NL80211_RATE_INFO_EHT_RU_ALLOC].type = NLA_U8;
+    if(NL80211_RATE_INFO_IS_SPECIFIED(NL80211_RATE_INFO_EHT_RU_ALLOC)) {
+        ratePolicy[NL80211_RATE_INFO_EHT_RU_ALLOC].type = NLA_U8;
+    }
+    ratePolicy[NL80211_RATE_INFO_320_MHZ_WIDTH].type = NLA_FLAG;
 
 
     rc = nla_parse_nested(pRinfo, NL80211_RATE_INFO_MAX, pBitrateAttributre, ratePolicy);
@@ -1192,7 +1266,9 @@ static swl_rc_ne s_parseRateInfo(struct nlattr* pBitrateAttributre, wld_nl80211_
     }
 
     // Get Bandwidth value
-    if((pRinfo[NL80211_RATE_INFO_80P80_MHZ_WIDTH]) || (pRinfo[NL80211_RATE_INFO_160_MHZ_WIDTH])) {
+    if(pRinfo[NL80211_RATE_INFO_320_MHZ_WIDTH]) {
+        pRate->mcsInfo.bandwidth = SWL_BW_320MHZ;
+    } else if((pRinfo[NL80211_RATE_INFO_80P80_MHZ_WIDTH]) || (pRinfo[NL80211_RATE_INFO_160_MHZ_WIDTH])) {
         pRate->mcsInfo.bandwidth = SWL_BW_160MHZ;
     } else if(pRinfo[NL80211_RATE_INFO_80_MHZ_WIDTH]) {
         pRate->mcsInfo.bandwidth = SWL_BW_80MHZ;
@@ -1255,6 +1331,7 @@ swl_rc_ne wld_nl80211_parseStationInfo(struct nlattr* tb[], wld_nl80211_stationI
     };
     statsPolicy[NL80211_STA_INFO_RX_BYTES64].type = NLA_U64;
     statsPolicy[NL80211_STA_INFO_TX_BYTES64].type = NLA_U64;
+    statsPolicy[NL80211_STA_INFO_RX_DROP_MISC].type = NLA_U64;
     statsPolicy[NL80211_STA_INFO_CHAIN_SIGNAL].type = NLA_NESTED;
     statsPolicy[NL80211_STA_INFO_CHAIN_SIGNAL_AVG].type = NLA_NESTED;
 
@@ -1264,9 +1341,7 @@ swl_rc_ne wld_nl80211_parseStationInfo(struct nlattr* tb[], wld_nl80211_stationI
     }
     NLA_GET_DATA(pStation->macAddr.bMac, tb[NL80211_ATTR_MAC], SWL_MAC_BIN_LEN);
     pStation->linkId = -1;
-    if(tb[NL80211_ATTR_MLO_LINK_ID] != NULL) {
-        pStation->linkId = nla_get_u8(tb[NL80211_ATTR_MLO_LINK_ID]);
-    }
+
     if(tb[NL80211_ATTR_MLD_ADDR] != NULL) {
         NLA_GET_DATA(pStation->macMld.bMac, tb[NL80211_ATTR_MLD_ADDR], SWL_MAC_BIN_LEN);
     }
@@ -1287,8 +1362,19 @@ swl_rc_ne wld_nl80211_parseStationInfo(struct nlattr* tb[], wld_nl80211_stationI
                 SAH_TRACEZ_WARNING(ME, "skip link %d: missing info", pStation->linksInfo[i].linkId);
                 continue;
             }
+            s_parseMloLinkStats(link, &pStation->linksInfo[i].stats);
             pStation->nrLinks = ++i;
         }
+    }
+    /* In kernel older than 6.3, NL80211_STA_INFO_PRIMARY_LINK_ID is missing
+     * In this case: to retrieve the Primary Link ID of a station,
+     * we can try inferring the primary link from NL80211_ATTR_MLO_LINKS
+     * (e.g., the one of best link ID or the only one present).
+     */
+    if(pStation->nrLinks == 1) {
+        pStation->linkId = pStation->linksInfo[0].linkId;
+    } else if(tb[NL80211_ATTR_MLO_LINK_ID] != NULL) {
+        pStation->linkId = nla_get_u8(tb[NL80211_ATTR_MLO_LINK_ID]);
     }
     if(pSinfo[NL80211_STA_INFO_INACTIVE_TIME]) {
         pStation->inactiveTime = nla_get_u32(pSinfo[NL80211_STA_INFO_INACTIVE_TIME]);
@@ -1316,7 +1402,7 @@ swl_rc_ne wld_nl80211_parseStationInfo(struct nlattr* tb[], wld_nl80211_stationI
         pStation->txFailed = nla_get_u32(pSinfo[NL80211_STA_INFO_TX_FAILED]);
     }
     if(pSinfo[NL80211_STA_INFO_RX_DROP_MISC]) {
-        pStation->rxFailed = nla_get_u64(pSinfo[NL80211_STA_INFO_RX_DROP_MISC]);
+        pStation->rxErrors = nla_get_u64(pSinfo[NL80211_STA_INFO_RX_DROP_MISC]);
     }
     if(pSinfo[NL80211_STA_INFO_SIGNAL]) {
         pStation->rssiDbm = nla_get_u8(pSinfo[NL80211_STA_INFO_SIGNAL]);
@@ -1332,6 +1418,9 @@ swl_rc_ne wld_nl80211_parseStationInfo(struct nlattr* tb[], wld_nl80211_stationI
     }
     if(pSinfo[NL80211_STA_INFO_CONNECTED_TIME]) {
         pStation->connectedTime = nla_get_u32(pSinfo[NL80211_STA_INFO_CONNECTED_TIME]);
+    }
+    if(pStation->nrLinks > 0) {
+        s_fillMissingMloLinkStats(pStation);
     }
     struct nl80211_sta_flag_update* pSFlags = NULL;
     pStation->flags.authorized = SWL_TRL_UNKNOWN;

@@ -278,6 +278,13 @@ swl_rc_ne wld_secDmnGrp_setMemberEvtHdlrs(wld_secDmnGrp_t* pSecDmnGrp, wld_secDm
     return SWL_RC_OK;
 }
 
+static void s_resetGrpMembersState(wld_secDmnGrp_t* pSecDmnGrp) {
+    amxc_llist_for_each(it, &pSecDmnGrp->members) {
+        wld_secDmnGrp_member_t* member = amxc_container_of(it, wld_secDmnGrp_member_t, it);
+        member->state = WLD_SECDMN_STATE_IDLE;
+    }
+}
+
 static uint32_t s_countGrpMembersInState(wld_secDmnGrp_t* pSecDmnGrp, wld_secDmn_state_e state) {
     uint32_t count = 0;
     amxc_llist_for_each(it, &pSecDmnGrp->members) {
@@ -413,6 +420,26 @@ static void s_refreshStartableMembers(wld_secDmnGrp_t* pSecDmnGrp) {
     }
 }
 
+static uint32_t s_countGrpMembersReqRtmAction(wld_secDmnGrp_t* pSecDmnGrp, wld_secDmn_runTimeAction_e action) {
+    ASSERT_NOT_NULL(pSecDmnGrp, 0, ME, "NULL");
+    uint32_t count = 0;
+    amxc_llist_for_each(it, &pSecDmnGrp->members) {
+        wld_secDmnGrp_member_t* member = amxc_container_of(it, wld_secDmnGrp_member_t, it);
+        ASSERT_TRUE(action < SWL_BIT_SIZE(member->reqRtmActions), 0, ME, "out of bound");
+        count += SWL_BIT_IS_SET(member->reqRtmActions, action);
+    }
+    return count;
+}
+
+static uint32_t s_countGrpMembersReqAnyRtmAction(wld_secDmnGrp_t* pSecDmnGrp) {
+    ASSERT_NOT_NULL(pSecDmnGrp, 0, ME, "NULL");
+    uint32_t count = 0;
+    for(uint32_t i = 0; i < WLD_SECDMN_RTM_ACTION_MAX; i++) {
+        count += s_countGrpMembersReqRtmAction(pSecDmnGrp, i);
+    }
+    return count;
+}
+
 static swl_rc_ne s_startGrp(wld_secDmnGrp_t* pSecDmnGrp) {
     ASSERT_NOT_NULL(pSecDmnGrp, SWL_RC_INVALID_PARAM, ME, "NULL");
     ASSERT_NOT_NULL(pSecDmnGrp->dmnProcess, SWL_RC_INVALID_PARAM, ME, "NULL");
@@ -433,12 +460,23 @@ static swl_rc_ne s_startGrp(wld_secDmnGrp_t* pSecDmnGrp) {
         }
         return SWL_RC_DONE;
     }
-    ASSERTW_TRUE(nbMStartable > 0, SWL_RC_INVALID_STATE, ME, "group %s has no startable members", pSecDmnGrp->name);
+    if(!nbMStartable) {
+        SAH_TRACEZ_WARNING(ME, "group %s has no startable members", pSecDmnGrp->name);
+        if(nbMStarted > 0) {
+            SAH_TRACEZ_WARNING(ME, "reset %d started members of group %s", nbMStarted, pSecDmnGrp->name);
+            s_resetGrpMembersState(pSecDmnGrp);
+        }
+        return SWL_RC_INVALID_STATE;
+    }
     ASSERTI_TRUE(nbMStarted > 0, SWL_RC_ERROR, ME, "group %s has no started members", pSecDmnGrp->name);
     if(nbMStarted >= nbMStartable) {
         SAH_TRACEZ_INFO(ME, "all %d startable members of group %s are started, go ahead", nbMStarted, pSecDmnGrp->name);
         bool ret = wld_dmn_startDeamon(pSecDmnGrp->dmnProcess);
         ASSERT_TRUE(ret, SWL_RC_ERROR, ME, "fail to start group %s process", pSecDmnGrp->name);
+        if(s_countGrpMembersReqAnyRtmAction(pSecDmnGrp) == 0) {
+            SAH_TRACEZ_INFO(ME, "no pending group %s actions", pSecDmnGrp->name);
+            amxp_timer_stop(pSecDmnGrp->actionTimer);
+        }
         return SWL_RC_OK;
     }
 
@@ -475,17 +513,6 @@ static uint32_t s_countGrpMembersCurRtmAction(wld_secDmnGrp_t* pSecDmnGrp, wld_s
         }
     }
     SAH_TRACEZ_INFO(ME, "%d members of %s have rtm action %d", count, pSecDmnGrp->name, action);
-    return count;
-}
-
-static uint32_t s_countGrpMembersReqRtmAction(wld_secDmnGrp_t* pSecDmnGrp, wld_secDmn_runTimeAction_e action) {
-    ASSERT_NOT_NULL(pSecDmnGrp, 0, ME, "NULL");
-    uint32_t count = 0;
-    amxc_llist_for_each(it, &pSecDmnGrp->members) {
-        wld_secDmnGrp_member_t* member = amxc_container_of(it, wld_secDmnGrp_member_t, it);
-        ASSERT_TRUE(action < SWL_BIT_SIZE(member->reqRtmActions), 0, ME, "out of bound");
-        count += SWL_BIT_IS_SET(member->reqRtmActions, action);
-    }
     return count;
 }
 
@@ -558,18 +585,38 @@ swl_rc_ne wld_secDmnGrp_restartMember(wld_secDmnGrp_t* pSecDmnGrp, wld_secDmn_t*
     return s_tryGrpMemberRtmAction(pSecDmnGrp, member, WLD_SECDMN_RTM_ACTION_RESTART);
 }
 
-bool wld_secDmnGrp_isMemberRestarting(wld_secDmnGrp_t* pSecDmnGrp, wld_secDmn_t* pSecDmn) {
-    wld_secDmnGrp_member_t* member = s_getGrpMember(pSecDmnGrp, pSecDmn);
-    ASSERTS_NOT_NULL(member, SWL_RC_INVALID_PARAM, ME, "NULL");
+static bool s_isMemberRestarting(wld_secDmnGrp_member_t* member) {
+    ASSERTS_NOT_NULL(member, false, ME, "NULL");
     return SWL_BIT_IS_SET(member->reqRtmActions, WLD_SECDMN_RTM_ACTION_RESTART);
+}
+
+bool wld_secDmnGrp_isMemberRestarting(wld_secDmnGrp_t* pSecDmnGrp, wld_secDmn_t* pSecDmn) {
+    return s_isMemberRestarting(s_getGrpMember(pSecDmnGrp, pSecDmn));
+}
+
+bool wld_secDmnGrp_hasMemberRestarting(wld_secDmnGrp_t* pSecDmnGrp) {
+    ASSERTS_NOT_NULL(pSecDmnGrp, false, ME, "NULL");
+    amxc_llist_for_each(it, &pSecDmnGrp->members) {
+        wld_secDmnGrp_member_t* member = amxc_container_of(it, wld_secDmnGrp_member_t, it);
+        if(s_isMemberRestarting(member)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static void s_processGrpAction(amxp_timer_t* timer _UNUSED, void* userdata) {
     wld_secDmnGrp_t* pSecDmnGrp = (wld_secDmnGrp_t*) userdata;
     ASSERT_NOT_NULL(pSecDmnGrp, , ME, "NULL");
     SAH_TRACEZ_INFO(ME, "process group %s actions", pSecDmnGrp->name);
-    if(s_startGrp(pSecDmnGrp) == SWL_RC_DONE) {
+    swl_rc_ne rc = s_startGrp(pSecDmnGrp);
+    if(rc == SWL_RC_DONE) {
         s_tryGrpRtmAction(pSecDmnGrp, WLD_SECDMN_RTM_ACTION_RESTART);
+    }
+    if(((rc == SWL_RC_OK) || (rc == SWL_RC_DONE)) &&
+       (s_countGrpMembersReqAnyRtmAction(pSecDmnGrp) == 0)) {
+        SAH_TRACEZ_INFO(ME, "all group %s actions are applied", pSecDmnGrp->name);
+        amxp_timer_stop(pSecDmnGrp->actionTimer);
     }
 }
 
