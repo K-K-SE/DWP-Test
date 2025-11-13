@@ -264,6 +264,9 @@ m4_ifelse(DISABLE_PERSIST,y,,``
         "Objects" = "WiFi",
         "BackupFiles" = "wld"
     };'')
+
+    usp.connect-retry = true;
+    uris += ["usp:/var/run/dm-mapper-controller.sock"];
 }
 
 import "${name}.so" as "${name}";

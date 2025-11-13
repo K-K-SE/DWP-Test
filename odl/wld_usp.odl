@@ -3,7 +3,12 @@
         "'WiFi.'" = "Device.WiFi."
     };
 
-    %global backend-dir = [ "/usr/bin/mods/usp", "/usr/bin/mods/amxb" ];
+    %global backends = [
+        "/usr/bin/mods/amxb/mod-amxb-ubus.so",
+        "/usr/bin/mods/usp/mod-amxb-usp.so"
+    ];
+    %global uris += ["ubus:/var/run/ubus/ubus.sock"];
 
+    %global auto-detect = false; // prevent mod-amxb-usp from searching for the main USP UDS
     %global usp.connect-retry = true;
 }

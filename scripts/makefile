@@ -1,5 +1,5 @@
 all:
-	m4 -D START_ORDER=$(CONFIG_SAH_WLD_INIT_ORDER) Plugin/wld_gen-procd.sh.m4 > Plugin/wld_gen-procd.sh
+	m4 -D START_ORDER=$(CONFIG_SAH_WLD_INIT_ORDER) -D DISABLE_AUTOSTART=$(DISABLE_AUTOSTART) Plugin/wld_gen-procd.sh.m4 > Plugin/wld_gen-procd.sh
 
 clean:
 	rm -f Plugin/wld_gen-procd.sh
