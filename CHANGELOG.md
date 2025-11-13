@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.36.0 - 2025-11-13(07:42:04 +0000)
+
 ## Release sah-next_v7.35.4 - 2025-11-10(16:39:38 +0000)
 
 ### Other
