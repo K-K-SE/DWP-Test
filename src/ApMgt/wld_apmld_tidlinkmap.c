@@ -74,8 +74,6 @@
 #include "Utils/wld_autoCommitMgr.h"
 #include "swl/swl_assert.h"
 #include "swl/swl_string.h"
-#include "wld_nl80211_api.h"
-#include "wld_nl80211_core.h"
 
 #define ME "apTtlm"
 
@@ -199,6 +197,43 @@ static wld_tidLinkMap_t* s_getTIDLinkMap(amxd_object_t* templateObj, uint32_t ti
     return NULL;
 }
 
+static uint32_t s_countTIDLinkMapInstances(amxd_object_t* templateObj, amxd_object_t* optExclObj) {
+    uint32_t count = 0;
+
+    ASSERTS_NOT_NULL(templateObj, 0, ME, "NULL Template");
+
+    amxd_object_for_each(instance, it, templateObj) {
+        amxd_object_t* tidLinkMapObj = amxc_container_of(it, amxd_object_t, it);
+
+        if(optExclObj == tidLinkMapObj) {
+            continue;
+        }
+
+        count++;
+    }
+
+    return count;
+
+}
+
+static uint8_t s_parseTIDLinkMapCapability(const char* capStr) {
+    if(capStr == NULL) {
+        return 0;
+    }
+
+    if(strstr(capStr, "Not Supported")) {
+        return 0;
+    } else if(strstr(capStr, "All-to-Same")) {
+        return 1;
+    } else if(strstr(capStr, "Reserved")) {
+        return 2;
+    } else if(strstr(capStr, "Per-TID")) {
+        return 3;
+    }
+
+    return 0;
+}
+
 amxd_status_t _wld_apMld_validateTIDLinkMap_ovf(amxd_object_t* object,
                                                 amxd_param_t* param _UNUSED,
                                                 amxd_action_t reason _UNUSED,
@@ -222,12 +257,52 @@ amxd_status_t _wld_apMld_validateTIDLinkMap_ovf(amxd_object_t* object,
     const char* linkIdCsv = GET_CHAR(&params, "LinkID");
     bool enable = GET_BOOL(&params, "Enable");
 
-    amxd_object_t* tidLinkMapTemplate = amxd_object_get_parent(object);
-    wld_tidLinkMap_t* existingEntry = s_getTIDLinkMap(tidLinkMapTemplate, tid, direction, object);
-    if(existingEntry != NULL) {
-        SAH_TRACEZ_ERROR(ME, "Same TID (%u) and Direction (%s) combination already exists.", tid, direction);
-        status = amxd_status_invalid_action;
+    amxd_object_t* parentObj = amxd_object_get_parent(amxd_object_get_parent(object));
+    wld_mld_t* pMld = parentObj->priv;
+    ASSERT_NOT_NULL(pMld, amxd_status_unknown_error, ME, "No apMld ctx");
+
+    ASSERT_NOT_NULL(pMld->pPrimLink, amxd_status_unknown_error, ME, "No primary link");
+    T_Radio* pRadio = pMld->pPrimLink->pSSID->RADIO_PARENT;
+    ASSERT_NOT_NULL(pRadio, amxd_status_unknown_error, ME, "No Radio ctx");
+
+
+    uint8_t capability = s_parseTIDLinkMapCapability(pRadio->cap.tidLinkMapCapability);
+
+    SAH_TRACEZ_INFO(ME, "Validating TIDLinkMap entry: TID=%u Dir=%s Enable=%d Capability=%u", tid, direction, enable, capability);
+
+    if(capability == 0) {
+        SAH_TRACEZ_ERROR(ME, "TTLM not supported by hardware");
+        status = amxd_status_not_supported;
         goto exit;
+    }
+
+    if(capability == 2) {
+        SAH_TRACEZ_ERROR(ME, "Reserved");
+    }
+
+    if(capability == 1) {
+        amxd_object_t* tidLinkMapTemplate = amxd_object_get_parent(object);
+
+        uint32_t otherCount = s_countTIDLinkMapInstances(tidLinkMapTemplate, object);
+
+        if(otherCount >= 1) {
+            SAH_TRACEZ_ERROR(ME, "Only one TIDLinkMap entry allowed");
+            status = amxd_status_invalid_action;
+            goto exit;
+        }
+
+        SAH_TRACEZ_WARNING(ME, "TID & Direction parameter will be ignored, LinkID will apply to all TIDs in Both directions");
+
+    }
+
+    if(capability == 3) {
+        amxd_object_t* tidLinkMapTemplate = amxd_object_get_parent(object);
+        wld_tidLinkMap_t* existingEntry = s_getTIDLinkMap(tidLinkMapTemplate, tid, direction, object);
+        if(existingEntry != NULL) {
+            SAH_TRACEZ_ERROR(ME, "Same TID (%u) and Direction (%s) combination already exists.", tid, direction);
+            status = amxd_status_invalid_action;
+            goto exit;
+        }
     }
 
     status = s_parseLinkIDs(linkIdCsv, &linkIds, &linkIdsCount);
@@ -235,9 +310,6 @@ amxd_status_t _wld_apMld_validateTIDLinkMap_ovf(amxd_object_t* object,
         goto exit;
     }
 
-    amxd_object_t* parentObj = amxd_object_get_parent(amxd_object_get_parent(object));
-    wld_mld_t* pMld = parentObj->priv;
-    ASSERT_NOT_NULL(pMld, amxd_status_unknown_error, ME, "No apMld ctx");
     status = s_validateLinkIDsExist(pMld, linkIds, linkIdsCount);
     if(status != amxd_status_ok) {
         goto exit;
@@ -281,63 +353,80 @@ static uint16_t s_getAvailableLinksBitMap(wld_mld_t* pMld) {
     return available;
 }
 
-static bool s_isEntryValidForDriver(wld_tidLinkMap_t* entry) {
-    if(!entry->enable) {
-        SAH_TRACEZ_WARNING(ME, "Entry Disabled");
-        return false;
-    }
-
-    if(entry->tid > MAX_TID_VALUE) {
-        SAH_TRACEZ_WARNING(ME, "Invalid TID %u", entry->tid);
-        return false;
-    }
-
-    if(!entry->direction || (strlen(entry->direction) == 0)) {
-        SAH_TRACEZ_WARNING(ME, "TID %u: Direction not set", entry->tid);
-        return false;
-    }
-
-    if((entry->linkIDCount == 0) || !entry->linkIDs) {
-        SAH_TRACEZ_WARNING(ME, "TID %u %s: No LinkIDs",
-                           entry->tid, entry->direction);
-        return false;
-    }
-
-    return true;
-}
-
 static int s_pushTIDLinkMapToDriver(wld_mld_t* pMld) {
     SAH_TRACEZ_IN(ME);
 
     ASSERTS_NOT_NULL(pMld, -1, ME, "NULL MLD");
     ASSERTS_NOT_NULL(pMld->pPrimLink, -1, ME, "NULL Primary Link");
 
-    int32_t ifIndex = wld_mld_getPrimaryLinkIfIndex(pMld->pPrimLink);
+    T_Radio* pRadio = pMld->pPrimLink->pSSID->RADIO_PARENT;
+    ASSERT_NOT_NULL(pRadio, -1, ME, "No Radio ctx");
+
+    uint8_t capability = s_parseTIDLinkMapCapability(pRadio->cap.tidLinkMapCapability);
+
+    if(capability == 0) {
+        SAH_TRACEZ_WARNING(ME, "TTLM not supported by hardware");
+    }
+
+    if(capability == 2) {
+        SAH_TRACEZ_WARNING(ME, "TTLM Reserved");
+    }
+
+    T_AccessPoint* pAP = pMld->pPrimLink->pSSID->AP_HOOK;
+
+    if(!wld_wpaCtrlInterface_isReady(pAP->wpaCtrlInterface)) {
+        SAH_TRACEZ_ERROR(ME, "wpa ctrl intf not ready for %s", pAP->alias);
+    }
 
     uint16_t availableLinks = s_getAvailableLinksBitMap(pMld);
     if(availableLinks == 0) {
         SAH_TRACEZ_WARNING(ME, "No links available in MLD");
+        return -1;
     }
 
-    uint16_t dlink[8] = {0};
-    uint16_t ulink[8] = {0};
-    uint32_t validCount = 0;
-    uint32_t skippedCount = 0;
+    SAH_TRACEZ_INFO(ME, "Avaialable links bitmap: 0x%04", availableLinks);
 
-    amxc_llist_for_each(it, &pMld->tidLinkMapList) {
-        wld_tidLinkMap_t* entry = amxc_llist_it_get_data(it, wld_tidLinkMap_t, it);
+    if(capability == 1) {
 
-        if(!s_isEntryValidForDriver(entry)) {
-            skippedCount++;
-            SAH_TRACEZ_WARNING(ME, "Ignoring Invalid/Disabled entry");
-            continue;
+        SAH_TRACEZ_INFO(ME, "ALL TID's will be mapped to the same link set in both directions");
+
+        wld_tidLinkMap_t* entry = NULL;
+        uint32_t totalEntries = 0;
+
+        amxc_llist_for_each(it, &pMld->tidLinkMapList) {
+            wld_tidLinkMap_t* tidLinkMapEntry = amxc_llist_it_get_data(it, wld_tidLinkMap_t, it);
+            totalEntries++;
+
+            if(tidLinkMapEntry->enable) {
+                entry = tidLinkMapEntry;
+                SAH_TRACEZ_INFO(ME, "Found enabled entry");
+                break;
+            }
+        }
+
+        if(entry == NULL) {
+            SAH_TRACEZ_WARNING(ME, "No enabled TIDLinkMap entries found, TTLM will not be applied");
+            SAH_TRACEZ_OUT(ME);
+            return 0;
+        }
+
+        if((entry->linkIDCount == 0) || !entry->linkIDs) {
+            SAH_TRACEZ_ERROR(ME, "Enabled entry has no LinkIDs configured");
+            SAH_TRACEZ_OUT(ME);
+            return -1;
         }
 
         uint16_t configuredBitMap = s_linkIdsToBitMap(entry->linkIDs, entry->linkIDCount);
 
-        SAH_TRACEZ_INFO(ME, "Entry: TID=%u Direction=%s LinkIDs=0x%04x", entry->tid, entry->direction, configuredBitMap);
+        SAH_TRACEZ_INFO(ME, "Entry: TID=%u Direction=%s LinkIDs=0x%04x Enable=%d", entry->tid, entry->direction ? entry->direction : "NULL", configuredBitMap, entry->enable);
 
         uint16_t validBitMap = configuredBitMap & availableLinks;
+
+        if(validBitMap == 0) {
+            SAH_TRACEZ_ERROR(ME, "No valid links");
+            SAH_TRACEZ_OUT(ME);
+            return -1;
+        }
 
         if(validBitMap != configuredBitMap) {
             SAH_TRACEZ_INFO(ME,
@@ -345,50 +434,10 @@ static int s_pushTIDLinkMapToDriver(wld_mld_t* pMld) {
                             entry->tid, entry->direction,
                             configuredBitMap, availableLinks, validBitMap);
         }
-
-        if(validBitMap == 0) {
-            skippedCount++;
-            SAH_TRACEZ_WARNING(ME, "TID %u %s: No valid links available, ignoring",
-                               entry->tid, entry->direction);
-            continue;
-        }
-
-        validCount++;
-
-        if(swl_str_matchesIgnoreCase(entry->direction, "Uplink")) {
-            ulink[entry->tid] |= validBitMap;
-            SAH_TRACEZ_INFO(ME, " Uplink: TID %u = 0x%04x", entry->tid, validBitMap);
-        } else if(swl_str_matchesIgnoreCase(entry->direction, "Downlink")) {
-            dlink[entry->tid] |= validBitMap;
-            SAH_TRACEZ_INFO(ME, " Downlink: TID %u = 0x%04x", entry->tid, validBitMap);
-        }
+        swl_rc_ne rc = pAP->pFA->mfn_wvap_advertised_ttlm(pAP, validBitMap, 100, 300, 1);
     }
-
-    SAH_TRACEZ_INFO(ME, "TTLM Downlink: [0x%04x,0x%04x,0x%04x,0x%04x,0x%04x,0x%04x,0x%04x,0x%04x]",
-                    dlink[0], dlink[1], dlink[2], dlink[3],
-                    dlink[4], dlink[5], dlink[6], dlink[7]);
-
-    SAH_TRACEZ_INFO(ME, "TTLM Uplink: [0x%04x,0x%04x,0x%04x,0x%04x,0x%04x,0x%04x,0x%04x,0x%04x]",
-                    ulink[0], ulink[1], ulink[2], ulink[3],
-                    ulink[4], ulink[5], ulink[6], ulink[7]);
-
-    wld_nl80211_state_t* state = wld_nl80211_getSharedState();
-    if(state == NULL) {
-        SAH_TRACEZ_ERROR(ME, "Failed to get nl80211 shared state");
-        return -1;
-    }
-
-    swl_rc_ne rc = wld_nl80211_set_TID_to_link_map(state, (uint32_t) ifIndex, dlink, ulink);
-
-    if(rc == SWL_RC_OK) {
-        SAH_TRACEZ_INFO(ME, "Successfully pushed TTLM to Driver");
-        SAH_TRACEZ_OUT(ME);
-        return 0;
-    } else {
-        SAH_TRACEZ_ERROR(ME, "Failed to push TTLM");
-        SAH_TRACEZ_OUT(ME);
-        return -1;
-    }
+    SAH_TRACEZ_OUT(ME);
+    return 0;
 }
 
 static void s_addTIDLinkMap_oaf(void* priv _UNUSED, amxd_object_t* object, const amxc_var_t* const intialParamValues _UNUSED) {
@@ -428,6 +477,10 @@ static void s_setTIDLinkMapConf_ocf(void* priv _UNUSED, amxd_object_t* object, c
             SAH_TRACEZ_INFO(ME, "set Direction = %s", tidLinkMap->direction);
         } else if(swl_str_matches(pname, "LinkID")) {
             valStr = amxc_var_dyncast(cstring_t, newValue);
+            if(tidLinkMap->linkIDs) {
+                free(tidLinkMap->linkIDs);
+                tidLinkMap->linkIDs = NULL;
+            }
             s_parseLinkIDs(valStr, &tidLinkMap->linkIDs, &tidLinkMap->linkIDCount);
             for(size_t i = 0; i < tidLinkMap->linkIDCount; ++i) {
                 SAH_TRACEZ_INFO(ME, "LinkID[%zu]: %u", i, tidLinkMap->linkIDs[i]);
@@ -530,6 +583,46 @@ amxd_status_t _addTIDLinkMap(amxd_object_t* object,
     const char* linkIdCsv = GET_CHAR(args, "linkId");
     bool enable = GET_BOOL(args, "enable");
 
+    wld_mld_t* pMld = object->priv;
+    if(pMld == NULL) {
+        SAH_TRACEZ_ERROR(ME, "No apMld context");
+        status = amxd_status_unknown_error;
+        goto exit;
+    }
+
+    ASSERT_NOT_NULL(pMld->pPrimLink, amxd_status_unknown_error, ME, "No primary link");
+    T_Radio* pRadio = pMld->pPrimLink->pSSID->RADIO_PARENT;
+    ASSERT_NOT_NULL(pRadio, amxd_status_unknown_error, ME, "No Radio ctx");
+
+    uint8_t capability = s_parseTIDLinkMapCapability(pRadio->cap.tidLinkMapCapability);
+
+    SAH_TRACEZ_INFO(ME, "addTIDLinkMap: TID=%u Dir=%s Enable=%d Capability=%u", tid, direction, enable, capability);
+
+    if(capability == 0) {
+        SAH_TRACEZ_ERROR(ME, "TTLM not supported by hardware");
+        status = amxd_status_not_supported;
+        goto exit;
+    }
+
+    if(capability == 2) {
+        SAH_TRACEZ_ERROR(ME, "Reserved");
+    }
+
+    amxd_object_t* templateObj = amxd_object_findf(object, "TIDLinkMap");
+
+    if(capability == 1) {
+        uint32_t existingCount = s_countTIDLinkMapInstances(templateObj, NULL);
+
+        if(existingCount >= 1) {
+            SAH_TRACEZ_ERROR(ME, "Only One TIDLinkMap entry allowed, Delete existing entry or modify it");
+            status = amxd_status_invalid_action;
+            goto exit;
+        }
+
+        SAH_TRACEZ_INFO(ME, "Creating single TIDLinkMap entry");
+
+    }
+
     status = s_validateTID(tid);
     if(status != amxd_status_ok) {
         goto exit;
@@ -545,21 +638,17 @@ amxd_status_t _addTIDLinkMap(amxd_object_t* object,
         goto exit;
     }
 
-    wld_mld_t* pMld = object->priv;
-    if(pMld == NULL) {
-        SAH_TRACEZ_ERROR(ME, "No apMld context");
-        status = amxd_status_unknown_error;
-        goto exit;
-    }
     status = s_validateLinkIDsExist(pMld, linkIds, linkIdsCount);
     if(status != amxd_status_ok) {
         goto exit;
     }
 
-    amxd_trans_t trans;
-    amxd_object_t* templateObj = amxd_object_findf(object, "TIDLinkMap");
-    wld_tidLinkMap_t* tidLinkMap = s_getTIDLinkMap(templateObj, tid, direction, NULL);
+    wld_tidLinkMap_t* tidLinkMap = NULL;
+    if(capability == 3) {
+        tidLinkMap = s_getTIDLinkMap(templateObj, tid, direction, NULL);
+    }
 
+    amxd_trans_t trans;
     if(tidLinkMap != NULL) {
         SAH_TRACEZ_INFO(ME, "TIDLinkMap with tid[%u]/direction[%s] found", tid, direction);
         status = swl_object_prepareTransaction(&trans, tidLinkMap->obj);

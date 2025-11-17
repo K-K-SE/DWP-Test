@@ -3108,8 +3108,13 @@ define probelist_t{
 		%read-only object Capabilities{
 
 			/**
-			 *Indicates the TID to Link Mapping Capabilities supported.
-			*/
+			 * Indicates the TID to Link Mapping Capabilitiy supported
+			 * Possible TTLM Capabilities:
+			 * TTLM Not Supported : TTLM negotiation is not supported by the MLD.
+			 * TTLM: All-to-Same Link : only supports the mapping of all TIDs to the same link set, both for DL and UL
+			 * Reserved : Reserved value
+			 * TTLM: Per-TID Link - supports the mapping of each TID to the same or different link set.
+			 */
 			%read-only string TIDLinkMapCapability;
 
 			/**

@@ -723,6 +723,10 @@ swl_rc_ne wifiGen_vap_disassoc_sta_reason(T_AccessPoint* pAP, swl_macBin_t* staM
     return wld_ap_hostapd_disassocStation(pAP, staMac, reason);
 }
 
+swl_rc_ne wifiGen_vap_advertised_ttlm(T_AccessPoint* pAP, uint16_t linkMap, uint16_t mapSwitchTime, uint32_t expectedDur, uint8_t linkMapSize) {
+    return wld_ap_hostapd_advertised_ttlm(pAP, linkMap, mapSwitchTime, expectedDur, linkMapSize);
+}
+
 int wifiGen_vap_kick_sta(T_AccessPoint* pAP, char* buf, int bufsize, int set _UNUSED) {
     return wifiGen_vap_kick_sta_reason(pAP, buf, bufsize, SWL_IEEE80211_DEAUTH_REASON_AUTH_NO_LONGER_VALID);
 }

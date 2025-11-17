@@ -1767,44 +1767,6 @@ struct S_SSID {
 };
 
 typedef struct {
-    wld_ssidType_e type;
-    amxc_llist_t mlds;
-} wld_mldGroup_t;
-
-struct wld_mldMgr {
-    bool init;
-    wld_mldGroup_t groups[WLD_SSID_TYPE_MAX];
-};
-
-typedef struct {
-    amxc_llist_it_t it;
-    amxd_object_t* object;
-    uint8_t unit;
-    amxc_llist_t links;
-    wld_mldGroup_t* pGroup;
-    wld_mldLink_t* pPrimLink;
-    amxc_llist_t tidLinkMapList;
-} wld_mld_t;
-
-struct wld_mldLink {
-    amxc_llist_it_t it;
-    T_SSID* pSSID;
-    int16_t linkId;
-    wld_mld_t* pMld;
-    bool configured;
-};
-
-typedef struct {
-    amxc_llist_it_t it;
-    uint32_t tid;
-    char* direction;
-    uint32_t* linkIDs;
-    size_t linkIDCount;
-    bool enable;
-    amxd_object_t* obj;
-} wld_tidLinkMap_t;
-
-typedef struct {
     int enable;                         /* Enable/Disable HotSpot2.0 */
     bool dgaf_disable;
     bool l2_traffic_inspect;
@@ -2390,6 +2352,7 @@ typedef int (APIENTRY* PFN_WVAP_PF_SYNC)(T_AccessPoint* vap, int set);
 typedef int (APIENTRY* PFN_WVAP_KICK_STA)(T_AccessPoint* vap, char* buf, int bufsize, int set);
 typedef int (APIENTRY* PFN_WVAP_KICK_STA_REASON)(T_AccessPoint* vap, char* buf, int bufsize, int reason);
 typedef swl_rc_ne (APIENTRY* PFN_WVAP_DISASSOC_STA_REASON)(T_AccessPoint* vap, swl_macBin_t* sta_mac, int reason);
+typedef swl_rc_ne (APIENTRY* PFN_WVAP_ADVERTISED_TTLM)(T_AccessPoint* vap, uint16_t linkMap, uint16_t mapSwitchTime, uint32_t expectedDur, uint8_t linkMapSize);
 
 typedef swl_rc_ne (APIENTRY* PFN_WVAP_RRM_REQUEST)(T_AccessPoint* vap, const swl_macChar_t* sta, wld_rrmReq_t*);
 typedef swl_rc_ne (APIENTRY* PFN_WVAP_CLEAN_STA)(T_AccessPoint* vap, char* buf, int bufsize);
@@ -2600,6 +2563,7 @@ typedef struct S_CWLD_FUNC_TABLE {
     PFN_WVAP_KICK_STA mfn_wvap_kick_sta;                         /**< Disconnect a connected Station from the VAP */
     PFN_WVAP_KICK_STA_REASON mfn_wvap_kick_sta_reason;           /**< Disconnect a connected Station from the VAP with reason code */
     PFN_WVAP_DISASSOC_STA_REASON mfn_wvap_disassoc_sta_reason;   /**< Disassociate a connected Station from the VAP with reason code */
+    PFN_WVAP_ADVERTISED_TTLM mfn_wvap_advertised_ttlm;
 
     /*
      * @brief FTA handler for sending BTM request (11v)

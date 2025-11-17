@@ -768,6 +768,4 @@ const wld_nl80211_ifaceMloLinkInfo_t* wld_nl80211_getIfaceMloLinkAtPos(wld_nl802
  */
 swl_rc_ne wld_nl80211_findMldIfaceByLinkMac(wld_nl80211_state_t* state, swl_macBin_t* pLinkMac, wld_nl80211_ifaceInfo_t* pIface, int32_t* pLinkId);
 
-swl_rc_ne wld_nl80211_set_TID_to_link_map(wld_nl80211_state_t* state, uint32_t ifIndex, const uint16_t dlink[8], const uint16_t ulink[8]);
-
 #endif /* INCLUDE_WLD_WLD_NL80211_API_H_ */

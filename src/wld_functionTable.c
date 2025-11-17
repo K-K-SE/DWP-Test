@@ -485,6 +485,11 @@ static int TRAP_mfn_wvap_disassoc_sta_reason(T_AccessPoint* vap, swl_macBin_t* s
     return WLD_ERROR_NOT_IMPLEMENTED;
 }
 
+static swl_rc_ne TRAP_mfn_wvap_advertised_ttlm(T_AccessPoint* vap, uint16_t linkMap, uint16_t mapSwitchTime, uint32_t expectedDur, uint8_t linkMapSize) {
+    SAH_TRACEZ_NOTICE(ME, "%p %u %u %u %u", vap, linkMap, mapSwitchTime, expectedDur, linkMapSize);
+    return SWL_RC_NOT_IMPLEMENTED;
+}
+
 static swl_rc_ne TRAP_mfn_wvap_request_rrm_report(T_AccessPoint* vap, const swl_macChar_t* sta, wld_rrmReq_t* req _UNUSED) {
     SAH_TRACEZ_NOTICE(ME, "%p %p", vap, sta);
     return SWL_RC_NOT_IMPLEMENTED;
@@ -820,6 +825,7 @@ void wld_functionTable_init(vendor_t* vendor, T_CWLD_FUNC_TABLE* fta) {
     FTA_ASSIGN(mfn_wvap_kick_sta);
     FTA_ASSIGN(mfn_wvap_kick_sta_reason);
     FTA_ASSIGN(mfn_wvap_disassoc_sta_reason);
+    FTA_ASSIGN(mfn_wvap_advertised_ttlm);
     FTA_ASSIGN(mfn_wvap_clean_sta);
     FTA_ASSIGN(mfn_wvap_multiap_update_type);
     FTA_ASSIGN(mfn_wvap_multiap_update_profile);
