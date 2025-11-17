@@ -110,6 +110,17 @@ vendor_t* wld_nextVdr(const vendor_t* pVdr) {
     return s_getVdrFromIt(amxc_llist_it_get_next(&pVdr->it));
 }
 
+
+void wld_vendor_setGenFeatureEnable(vendor_t* vendor, wld_optionalGenFeatures_e feature, bool flag) {
+    ASSERTI_NOT_NULL(vendor, , ME, "NULL");
+    W_SWL_BIT_WRITE(vendor->enabledGenFeatures, feature, flag);
+}
+
+bool wld_vendor_isGenFeatureEnabled(vendor_t* vendor, wld_optionalGenFeatures_e feature) {
+    ASSERTI_NOT_NULL(vendor, false, ME, "NULL");
+    return SWL_BIT_IS_SET(vendor->enabledGenFeatures, feature);
+}
+
 static swl_macBin_t sWanAddr = {{0}};
 
 /**
@@ -267,6 +278,9 @@ vendor_t* wld_registerVendor(const char* name, T_CWLD_FUNC_TABLE* fta) {
         return NULL;
     }
     SAH_TRACEZ_NOTICE(ME, "register vendor %s", vendor->name);
+
+    vendor->enabledGenFeatures = WLD_OPTIONAL_GEN_FEATURES_ALL;
+
     wld_dmnMgt_initDmnExecInfo(&vendor->globalHostapd);
     wld_mld_initMgr(&vendor->pMldMgr);
     amxc_llist_append(&vendors, &vendor->it);

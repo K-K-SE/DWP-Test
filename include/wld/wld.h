@@ -2722,6 +2722,16 @@ typedef struct S_CWLD_FUNC_TABLE {
 
 } T_CWLD_FUNC_TABLE;
 
+
+typedef enum {
+    WLD_OPTIONAL_GEN_FEATURES_RESTART_EP_CONN_TIMER_ON_STATUS_CHANGE,
+    WLD_OPTIONAL_GEN_FEATURES_MAX
+} wld_optionalGenFeatures_e;
+
+typedef uint32_t wld_optionalGenFeatures_m;
+
+#define WLD_OPTIONAL_GEN_FEATURES_ALL ((1 << WLD_OPTIONAL_GEN_FEATURES_MAX) - 1)
+
 struct vendor {
     amxc_llist_it_t it;
     char* name;
@@ -2729,6 +2739,7 @@ struct vendor {
     wld_fsmMngr_t* fsmMngr;
     wld_dmnMgt_dmnExecInfo_t* globalHostapd;
     wld_mldMgr_t* pMldMgr;
+    wld_optionalGenFeatures_m enabledGenFeatures;
 };
 
 typedef struct S_wld_callbackinfo {
@@ -2808,6 +2819,9 @@ vendor_t* wld_nextVdr(const vendor_t* pVdr);
 
 #define wld_for_eachVdr(vdrPtr) \
     for(vdrPtr = wld_firstVdr(); vdrPtr; vdrPtr = wld_nextVdr(vdrPtr))
+
+void wld_vendor_setGenFeatureEnable(vendor_t* vendor, wld_optionalGenFeatures_e feature, bool flag);
+bool wld_vendor_isGenFeatureEnabled(vendor_t* vendor, wld_optionalGenFeatures_e feature);
 
 #ifdef __cplusplus
 } /* extern "C" */

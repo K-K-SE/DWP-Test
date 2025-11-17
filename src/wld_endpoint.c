@@ -1327,7 +1327,7 @@ void wld_endpoint_setConnectionStatus(T_EndPoint* pEP, wld_epConnectionStatus_e 
         swl_str_copy(pEP->pSSID->SSID, sizeof(pEP->pSSID->SSID), pEP->currentProfile->SSID);
     }
 
-    int previousStatus = pEP->connectionStatus;
+    wld_epConnectionStatus_e previousStatus = pEP->connectionStatus;
     s_setEndpointStatus(pEP, status, connectionStatus, error);
     s_setProfileStatus(pEP->currentProfile);
     s_setMultiApInfo(pEP);
@@ -1339,7 +1339,17 @@ void wld_endpoint_setConnectionStatus(T_EndPoint* pEP, wld_epConnectionStatus_e 
         amxp_timer_state_t timerState = amxp_timer_get_state(pEP->reconnectTimer);
         if((timerState != amxp_timer_running) && (timerState != amxp_timer_started)) {
             amxp_timer_start(pEP->reconnectTimer, targetInterval);
+        } else if((previousStatus != connectionStatus)
+                  && (pEP->pRadio != NULL)
+                  && (pEP->pRadio->vendor != NULL)
+                  && wld_vendor_isGenFeatureEnabled(pEP->pRadio->vendor, WLD_OPTIONAL_GEN_FEATURES_RESTART_EP_CONN_TIMER_ON_STATUS_CHANGE)
+                  && ((connectionStatus == EPCS_DISCOVERING) || (connectionStatus == EPCS_CONNECTING))) {
+            // Assocation may be slow sometimes, causing reconnect timer to actually interrupt a working association attempt,
+            // So restart timer when wpa_supplicant is actively trying to scan & connect.
+            amxp_timer_stop(pEP->reconnectTimer);
+            amxp_timer_start(pEP->reconnectTimer, targetInterval);
         }
+
     } else {
         pEP->reconnect_count = 0;
         amxp_timer_stop(pEP->reconnectTimer);

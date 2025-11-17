@@ -1235,9 +1235,6 @@ swl_rc_ne wifiGen_refreshEpConnStatus(T_EndPoint* pEP) {
             return SWL_RC_OK;
         }
 
-        if((connState == EPCS_DISCOVERING) || (connState == EPCS_CONNECTING)) {
-            amxp_timer_stop(pEP->reconnectTimer);
-        }
         wld_endpoint_setConnectionStatus(pEP, connState, EPE_NONE);
     }
     return SWL_RC_OK;
