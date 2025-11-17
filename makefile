@@ -66,7 +66,7 @@ endif
 ifneq ($(CONFIG_SAH_WLD_INIT_LEGACY),y)
 	$(INSTALL) -D -p -m 0755 output/$(MACHINE)/Plugin/wld.so.$(VERSION) $(DEST)$(LIBDIR)/amx/wld/wld.so.$(VERSION)
 endif
-ifneq ($(or $(CONFIG_SAH_SERVICES_PWHM_PROCD_SUPPORT),$(CONFIG_SAH_WLD_INIT_LEGACY)),y)
+ifneq ($(or $(CONFIG_SAH_SERVICES_PWHM_PROCD_SUPPORT),$(CONFIG_SAH_WLD_INIT_LEGACY),$(CONFIG_PACKAGE_prplmesh-process-manager)),y)
 	$(INSTALL) -D -p -m 0755 scripts/Plugin/wld_gen.sh $(DEST)$(INITDIR)/$(CONFIG_SAH_WLD_INIT_SCRIPT)
 endif
 ifneq ($(CONFIG_SAH_WLD_INIT_LEGACY),y)
@@ -114,7 +114,7 @@ endif
 ifneq ($(CONFIG_SAH_WLD_INIT_LEGACY),y)
 	$(INSTALL) -D -p -m 0755 output/$(MACHINE)/Plugin/wld.so.$(VERSION) $(PKGDIR)$(LIBDIR)/amx/wld/wld.so.$(VERSION)
 endif
-ifneq ($(or $(CONFIG_SAH_SERVICES_PWHM_PROCD_SUPPORT),$(CONFIG_SAH_WLD_INIT_LEGACY)),y)
+ifneq ($(or $(CONFIG_SAH_SERVICES_PWHM_PROCD_SUPPORT),$(CONFIG_SAH_WLD_INIT_LEGACY),$(CONFIG_PACKAGE_prplmesh-process-manager)),y)
 	$(INSTALL) -D -p -m 0755 scripts/Plugin/wld_gen.sh $(PKGDIR)$(INITDIR)/$(CONFIG_SAH_WLD_INIT_SCRIPT)
 endif
 ifneq ($(CONFIG_SAH_WLD_INIT_LEGACY),y)
