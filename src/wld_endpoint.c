@@ -841,7 +841,7 @@ bool syncData_Object2EndPointProfile(amxd_object_t* object) {
     }
     free(pskKey);
 
-    char* keyPassPhrase = amxd_object_get_cstring_t(secObj, "KeyPassPhrase", NULL);
+    char* keyPassPhrase = amxd_object_get_cstring_t(secObj, "KeyPassphrase", NULL);
     if(swl_security_isApModeWPAPersonal(pProfile->secModeEnabled) &&
        strncmp(keyPassPhrase, pProfile->keyPassPhrase, sizeof(pProfile->keyPassPhrase))) {
         if(!isValidAESKey(keyPassPhrase, PSK_KEY_SIZE_LEN - 1)) {
@@ -2492,7 +2492,7 @@ amxd_status_t _EndPoint_debug(amxd_object_t* object,
             wldu_convMac2Str(pEP->currentProfile->BSSID, ETHER_ADDR_LEN, macBuffer, sizeof(macBuffer));
             amxc_var_add_key(cstring_t, retval, "BSSID", macBuffer);
             amxc_var_add_key(cstring_t, retval, "Security", swl_security_apModeToString(pEP->currentProfile->secModeEnabled, SWL_SECURITY_APMODEFMT_LEGACY));
-            amxc_var_add_key(cstring_t, retval, "KeyPassPhrase", pEP->currentProfile->keyPassPhrase);
+            amxc_var_add_key(cstring_t, retval, "KeyPassphrase", pEP->currentProfile->keyPassPhrase);
             amxc_var_add_key(cstring_t, retval, "SAEPassphrase", pEP->currentProfile->saePassphrase);
             amxc_var_add_key(cstring_t, retval, "PreSharedKey", pEP->currentProfile->preSharedKey);
             amxc_var_add_key(cstring_t, retval, "WEPKey", pEP->currentProfile->WEPKey);

@@ -197,8 +197,12 @@
 		/** A non-volatile handle used to reference this instance. Alias
 		 *  provides a mechanism for an ACS to label this instance for
 		 *  future reference. An initial unique value MUST be assigned
-		 *  when the CPE creates an instance of this object. */
-		%persistent %unique %key string Alias;
+		 *  when the CPE creates an instance of this object. 
+		 *  @version 2.19.1
+		 */
+		%persistent %unique %key string Alias {
+			on action validate call check_maximum_length 64;
+		}
 
 		/**
 		 * Configurable instance alias to be used for higher layers.
@@ -641,8 +645,10 @@
 				 * [RFC2898]. When read, this parameter returns an empty
 				 * string, regardless of the actual value.
 				 * KeyPassPhrase should be between 8 and 63 ascii characters for normal keys,
-				 * or 256 bit secret, entered as a 64 characters hex key.*/
-				%persistent string KeyPassPhrase{
+				 * or 256 bit secret, entered as a 64 characters hex key.
+				 * @version 2.19.1
+				 */
+				%persistent string KeyPassphrase{
 				   userflags %upc;
 				}
 
