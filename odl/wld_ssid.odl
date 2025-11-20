@@ -145,7 +145,9 @@
 		 * instance for future reference. An initial unique value MUST
 		 * be assigned when the CPE creates an instance of this
 		 * object.</p> */
-		%persistent %unique %key string Alias;
+		%persistent %unique %key string Alias {
+			on action validate call check_maximum_length 64;
+		}
 		
 		/**
 		 * Configurable instance alias to be used for higher layers.
@@ -207,7 +209,7 @@
 		 * address, which is associated with the IP interface and is
 		 * modeled via the Ethernet.Link.{i}.MACAddress parameter. </p>
 		 */
-		%persistent string MACAddress{
+		%persistent %read-only string MACAddress{
 			on action validate call is_valid_macaddr;
 		}
 		/**
