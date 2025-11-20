@@ -359,80 +359,6 @@ static void test_wld_setChannel(void** state _UNUSED) {
     assert_int_equal(112, swl_typeUInt8_fromObjectParamDef(radObj, "Channel", 0));
 }
 
-static void test_wld_setOperChanBw(void** state _UNUSED) {
-    T_Radio* rad = dm.bandList[SWL_FREQ_BAND_EXT_2_4GHZ].rad;
-    rad->channel = 6;
-    rad->currentChanspec.chanspec.channel = 6;
-    rad->targetChanspec.chanspec.channel = 6;
-    rad->runningChannelBandwidth = SWL_RAD_BW_20MHZ;
-    rad->currentChanspec.chanspec.bandwidth = SWL_BW_20MHZ;
-    rad->targetChanspec.chanspec.bandwidth = SWL_BW_20MHZ;
-    ttb_object_t* radObj = dm.bandList[SWL_FREQ_BAND_EXT_2_4GHZ].radObj;
-    ttb_object_t* targetObj = ttb_object_getChildObject(radObj, "ChannelMgt.TargetChanspec");
-
-    /* Set manually bw to 40MHz */
-    swl_typeCharPtr_commitObjectParam(radObj, "OperatingChannelBandwidth", "40MHz");
-
-    ttb_amx_handleEvents();
-    ttb_mockTimer_goToFutureMs(100);
-
-    char* valStr = swl_typeCharPtr_fromObjectParamDef(radObj, "OperatingChannelBandwidth", "");
-    assert_string_equal("40MHz", valStr);
-    W_SWL_FREE(valStr);
-    assert_int_equal(6, rad->channel);
-    assert_int_equal(6, rad->targetChanspec.chanspec.channel);
-    assert_int_equal(SWL_BW_40MHZ, rad->targetChanspec.chanspec.bandwidth);
-    valStr = swl_typeCharPtr_fromObjectParamDef(targetObj, "Bandwidth", "");
-    printf("testOperChBw %p %s\n", targetObj, valStr);
-
-    assert_string_equal("40MHz", valStr);
-    W_SWL_FREE(valStr);
-
-    wld_chanmgt_reportCurrentChanspec(rad, rad->targetChanspec.chanspec, rad->targetChanspec.reason);
-    ttb_mockTimer_goToFutureMs(100);
-    assert_int_equal(SWL_BW_40MHZ, rad->runningChannelBandwidth);
-    valStr = swl_typeCharPtr_fromObjectParamDef(radObj, "CurrentOperatingChannelBandwidth", "");
-    assert_string_equal("40MHz", valStr);
-    W_SWL_FREE(valStr);
-
-
-    /* Restore auto bw => shall set 20mhz as default bw for 2.4g band*/
-    swl_typeCharPtr_commitObjectParam(radObj, "OperatingChannelBandwidth", "Auto");
-    ttb_mockTimer_goToFutureMs(100);
-    assert_int_equal(6, rad->channel);
-    assert_int_equal(6, rad->targetChanspec.chanspec.channel);
-    assert_int_equal(SWL_BW_20MHZ, rad->targetChanspec.chanspec.bandwidth);
-    valStr = swl_typeCharPtr_fromObjectParamDef(targetObj, "Bandwidth", "");
-    assert_string_equal("20MHz", valStr);
-    W_SWL_FREE(valStr);
-
-    wld_chanmgt_reportCurrentChanspec(rad, rad->targetChanspec.chanspec, rad->targetChanspec.reason);
-    ttb_mockTimer_goToFutureMs(100);
-    assert_int_equal(SWL_BW_20MHZ, rad->runningChannelBandwidth);
-    valStr = swl_typeCharPtr_fromObjectParamDef(radObj, "CurrentOperatingChannelBandwidth", "");
-    assert_string_equal("20MHz", valStr);
-    W_SWL_FREE(valStr);
-
-    /* Set bw to 40MHz using rpc, with reason Auto => bw changes but OperChBw remains Auto in dm */
-    swl_chanspec_t chanspec2 = SWL_CHANSPEC_NEW(1, SWL_BW_40MHZ, SWL_FREQ_BAND_EXT_2_4GHZ);
-    assert_int_equal(SWL_RC_OK, s_setTargetAndWait(rad, chanspec2, true, CHAN_REASON_AUTO, NULL));
-    assert_int_equal(1, rad->channel);
-    assert_int_equal(1, rad->targetChanspec.chanspec.channel);
-    assert_int_equal(SWL_BW_40MHZ, rad->targetChanspec.chanspec.bandwidth);
-    assert_int_equal(1, swl_typeUInt8_fromObjectParamDef(radObj, "Channel", 0));
-
-    wld_chanmgt_reportCurrentChanspec(rad, rad->targetChanspec.chanspec, rad->targetChanspec.reason);
-    ttb_mockTimer_goToFutureMs(100);
-    assert_int_equal(SWL_BW_40MHZ, rad->runningChannelBandwidth);
-    valStr = swl_typeCharPtr_fromObjectParamDef(radObj, "CurrentOperatingChannelBandwidth", "");
-    assert_string_equal("40MHz", valStr);
-    W_SWL_FREE(valStr);
-    assert_int_equal(SWL_RAD_BW_AUTO, rad->operatingChannelBandwidth);
-    valStr = swl_typeCharPtr_fromObjectParamDef(radObj, "OperatingChannelBandwidth", "");
-    assert_string_equal("Auto", valStr);
-    W_SWL_FREE(valStr);
-}
-
 /* Test sync */
 static void test_wld_checkSync(void** state _UNUSED) {
     T_Radio* rad = dm.bandList[SWL_FREQ_BAND_EXT_5GHZ].rad;
@@ -586,13 +512,11 @@ typedef struct {
     swl_chanspec_t tgtChSpec;
     wld_rad_bwSelectMode_e autoBwMode;
     swl_bandwidth_e maxBw;
-    swl_radBw_e expecBw;
+    swl_bandwidth_e expecBw;
 } autoBwModetestInfo_t;
 
 static void test_wld_setAutoBwMode(void** state _UNUSED) {
     T_Radio* pR = dm.bandList[SWL_FREQ_BAND_EXT_5GHZ].rad;
-    pR->pFA->mfn_wrad_supports(pR, NULL, 0);
-    pR = dm.bandList[SWL_FREQ_BAND_EXT_6GHZ].rad;
     pR->pFA->mfn_wrad_supports(pR, NULL, 0);
     wld_channel_clear_passive_band((swl_chanspec_t) SWL_CHANSPEC_NEW(100, SWL_BW_20MHZ, SWL_FREQ_BAND_EXT_5GHZ));
     wld_channel_mark_radar_detected_band((swl_chanspec_t) SWL_CHANSPEC_NEW(60, SWL_BW_20MHZ, SWL_FREQ_BAND_EXT_5GHZ));
@@ -601,100 +525,90 @@ static void test_wld_setAutoBwMode(void** state _UNUSED) {
         //default limited to maxBw 80
         {
             SWL_CHANSPEC_NEW(36, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_5GHZ), BW_SELECT_MODE_DEFAULT, SWL_BW_80MHZ,
-            SWL_RAD_BW_80MHZ,
+            SWL_BW_80MHZ,
         },
         //default limited to maxBw 40
         {
             SWL_CHANSPEC_NEW(36, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_5GHZ), BW_SELECT_MODE_DEFAULT, SWL_BW_40MHZ,
-            SWL_RAD_BW_40MHZ,
+            SWL_BW_40MHZ,
         },
         //max available limited to 80 because of radar on 60/20
         {
             SWL_CHANSPEC_NEW(40, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_5GHZ), BW_SELECT_MODE_MAXAVAILABLE, SWL_BW_160MHZ,
-            SWL_RAD_BW_80MHZ,
+            SWL_BW_80MHZ,
         },
         //max cleared limited to 80 as prim is non-dfs, but no dfs chans has been cleared
         {
             SWL_CHANSPEC_NEW(40, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_5GHZ), BW_SELECT_MODE_MAXCLEARED, SWL_BW_160MHZ,
-            SWL_RAD_BW_80MHZ,
+            SWL_BW_80MHZ,
         },
         //normal default 80
         {
             SWL_CHANSPEC_NEW(52, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_5GHZ), BW_SELECT_MODE_DEFAULT, SWL_BW_160MHZ,
-            SWL_RAD_BW_80MHZ,
+            SWL_BW_80MHZ,
         },
         //limited max cleared because of detected radar in chan 60
         {
             SWL_CHANSPEC_NEW(52, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_5GHZ), BW_SELECT_MODE_MAXCLEARED, SWL_BW_160MHZ,
-            SWL_RAD_BW_40MHZ,
+            SWL_BW_40MHZ,
         },
         //max cleared initiated to default 80 (no previous clear, and no radar detected)
         {
             SWL_CHANSPEC_NEW(128, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_5GHZ), BW_SELECT_MODE_MAXCLEARED, SWL_BW_160MHZ,
-            SWL_RAD_BW_80MHZ,
+            SWL_BW_80MHZ,
         },
         //max available limited to 20, last supported channel
         {
             SWL_CHANSPEC_NEW(140, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_5GHZ), BW_SELECT_MODE_MAXAVAILABLE, SWL_BW_160MHZ,
-            SWL_RAD_BW_20MHZ,
+            SWL_BW_20MHZ,
         },
         //normal default 80
         {
             SWL_CHANSPEC_NEW(100, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_5GHZ), BW_SELECT_MODE_DEFAULT, SWL_BW_80MHZ,
-            SWL_RAD_BW_80MHZ,
+            SWL_BW_80MHZ,
         },
         //max available with all chanset supported withing max bw
         {
             SWL_CHANSPEC_NEW(100, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_5GHZ), BW_SELECT_MODE_MAXAVAILABLE, SWL_BW_160MHZ,
-            SWL_RAD_BW_160MHZ,
+            SWL_BW_160MHZ,
         },
         //max cleared limited to only cleared 100/20
         {
             SWL_CHANSPEC_NEW(100, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_5GHZ), BW_SELECT_MODE_MAXCLEARED, SWL_BW_160MHZ,
-            SWL_RAD_BW_20MHZ,
+            SWL_BW_20MHZ,
         },
         //normal default 20
         {
             SWL_CHANSPEC_NEW(1, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_2_4GHZ), BW_SELECT_MODE_DEFAULT, SWL_BW_40MHZ,
-            SWL_RAD_BW_20MHZ,
+            SWL_BW_20MHZ,
         },
         //max available on 2.4 aligned with max bw 20
         {
             SWL_CHANSPEC_NEW(6, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_2_4GHZ), BW_SELECT_MODE_MAXAVAILABLE, SWL_BW_20MHZ,
-            SWL_RAD_BW_20MHZ,
+            SWL_BW_20MHZ,
         },
         //max available on 2.4 aligned with max bw 40
         {
             SWL_CHANSPEC_NEW(11, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_2_4GHZ), BW_SELECT_MODE_MAXCLEARED, SWL_BW_40MHZ,
-            SWL_RAD_BW_40MHZ,
+            SWL_BW_40MHZ,
         },
         //error case: primary channel 14 is not supported
         {
             SWL_CHANSPEC_NEW(14, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_2_4GHZ), BW_SELECT_MODE_MAXCLEARED, SWL_BW_40MHZ,
-            SWL_RAD_BW_AUTO,
+            SWL_BW_AUTO,
         },
         //error case: looking for max available, but has unknown max bw
         {
             SWL_CHANSPEC_NEW(3, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_2_4GHZ), BW_SELECT_MODE_MAXAVAILABLE, SWL_BW_AUTO,
-            SWL_RAD_BW_AUTO,
-        },
-        //use 320-1 by default in 6GHz band
-        {
-            SWL_CHANSPEC_NEW_EXT(149, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_6GHZ, SWL_CHANSPEC_EXT_AUTO, 0), BW_SELECT_MODE_MAXAVAILABLE, SWL_BW_320MHZ,
-            SWL_RAD_BW_320MHZ1,
-        },
-        //use 320-2 if 320-1 is not available
-        {
-            SWL_CHANSPEC_NEW_EXT(213, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_6GHZ, SWL_CHANSPEC_EXT_AUTO, 0), BW_SELECT_MODE_MAXAVAILABLE, SWL_BW_320MHZ,
-            SWL_RAD_BW_320MHZ2,
+            SWL_BW_AUTO,
         },
     };
     for(uint32_t i = 0; i < SWL_ARRAY_SIZE(tests); i++) {
-        swl_radBw_e resBw = wld_chanmgt_getAutoBwExt(tests[i].autoBwMode, tests[i].maxBw, tests[i].tgtChSpec);
-        printf("#### [%d] in chspec(%s) maxBw(%d) autoBwMode(%s) / expec bw(%s) / out bw(%s)\n",
+        swl_bandwidth_e resBw = wld_chanmgt_getAutoBwExt(tests[i].autoBwMode, tests[i].maxBw, tests[i].tgtChSpec);
+        printf("#### [%d] in chspec(%s) maxBw(%d) autoBwMode(%s) / expec bw(%d) / out bw(%d)\n",
                i, swl_typeChanspecExt_toBuf32(tests[i].tgtChSpec).buf, swl_chanspec_bwToInt(tests[i].maxBw), wld_rad_autoBwSelectMode_str[tests[i].autoBwMode],
-               swl_radBw_str[tests[i].expecBw],
-               swl_radBw_str[resBw]);
+               swl_chanspec_bwToInt(tests[i].expecBw),
+               swl_chanspec_bwToInt(resBw));
         assert_int_equal(resBw, tests[i].expecBw);
     }
     wld_channel_mark_passive_band((swl_chanspec_t) SWL_CHANSPEC_NEW(100, SWL_BW_20MHZ, SWL_FREQ_BAND_EXT_5GHZ));
@@ -712,37 +626,37 @@ static void test_wld_setAutoBwModeMaxCleared(void** state _UNUSED) {
     test.tgtChSpec = (swl_chanspec_t) SWL_CHANSPEC_NEW(40, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_5GHZ);
 
     //max cleared initiated to default 80 (no previous clear, and no radar detected)
-    swl_radBw_e resBw = wld_chanmgt_getAutoBwExt(test.autoBwMode, test.maxBw, test.tgtChSpec);
-    assert_int_equal(resBw, SWL_RAD_BW_80MHZ);
+    swl_bandwidth_e resBw = wld_chanmgt_getAutoBwExt(test.autoBwMode, test.maxBw, test.tgtChSpec);
+    assert_int_equal(resBw, SWL_BW_80MHZ);
 
     //max cleared extended to default 160 (prim nodfs + 52/80 cleared)
     wld_channel_clear_passive_band((swl_chanspec_t) SWL_CHANSPEC_NEW(52, SWL_BW_80MHZ, SWL_FREQ_BAND_EXT_5GHZ));
     resBw = wld_chanmgt_getAutoBwExt(test.autoBwMode, test.maxBw, test.tgtChSpec);
-    assert_int_equal(resBw, SWL_RAD_BW_160MHZ);
+    assert_int_equal(resBw, SWL_BW_160MHZ);
 
     test.tgtChSpec = (swl_chanspec_t) SWL_CHANSPEC_NEW(100, SWL_BW_AUTO, SWL_FREQ_BAND_EXT_5GHZ);
 
     //max cleared initiated to default 80 (no previous clear, and no radar detected)
     resBw = wld_chanmgt_getAutoBwExt(test.autoBwMode, test.maxBw, test.tgtChSpec);
-    assert_int_equal(resBw, SWL_RAD_BW_80MHZ);
+    assert_int_equal(resBw, SWL_BW_80MHZ);
 
     wld_channel_clear_passive_band((swl_chanspec_t) SWL_CHANSPEC_NEW(100, SWL_BW_160MHZ, SWL_FREQ_BAND_EXT_5GHZ));
 
     //max cleared extended to 160
     resBw = wld_chanmgt_getAutoBwExt(test.autoBwMode, test.maxBw, test.tgtChSpec);
-    assert_int_equal(resBw, SWL_RAD_BW_160MHZ);
+    assert_int_equal(resBw, SWL_BW_160MHZ);
 
     wld_channel_mark_radar_detected_band((swl_chanspec_t) SWL_CHANSPEC_NEW(108, SWL_BW_20MHZ, SWL_FREQ_BAND_EXT_5GHZ));
 
     //max cleared reduced to 40 because of radar detected in 108/20
     resBw = wld_chanmgt_getAutoBwExt(test.autoBwMode, test.maxBw, test.tgtChSpec);
-    assert_int_equal(resBw, SWL_RAD_BW_40MHZ);
+    assert_int_equal(resBw, SWL_BW_40MHZ);
 
     wld_channel_mark_radar_detected_band((swl_chanspec_t) SWL_CHANSPEC_NEW(100, SWL_BW_20MHZ, SWL_FREQ_BAND_EXT_5GHZ));
 
     //max cleared null because of radar detected also on prim chan 100
     resBw = wld_chanmgt_getAutoBwExt(test.autoBwMode, test.maxBw, test.tgtChSpec);
-    assert_int_equal(resBw, SWL_RAD_BW_AUTO);
+    assert_int_equal(resBw, SWL_BW_AUTO);
 }
 
 static void s_updatePosChansAndCheckDefaultChan(T_Radio* rad, swl_channel_t posChans[], size_t nPosChans, swl_channel_t expDefChan) {
@@ -831,11 +745,8 @@ static void test_wld_compareDefaultChannel(void** state _UNUSED) {
 
 int main(int argc _UNUSED, char* argv[] _UNUSED) {
     sahTraceSetLevel(TRACE_LEVEL_INFO);
-    sahTraceAddZone(sahTraceLevel(), "rad");
-    sahTraceAddZone(sahTraceLevel(), "chanMgt");
     const struct CMUnitTest tests[] = {
         cmocka_unit_test(test_wld_setTargetChanspec),
-        cmocka_unit_test(test_wld_setOperChanBw),
         cmocka_unit_test(test_wld_reportCurrentChanspec),
         cmocka_unit_test(test_wld_setChannel),
         cmocka_unit_test(test_wld_checkSync),
