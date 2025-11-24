@@ -968,7 +968,7 @@ void SyncData_AP2OBJ(amxd_object_t* object, T_AccessPoint* pAP, int set) {
 
         wld_wps_ConfigMethods_mask_to_string(&TBufStr, pAP->WPS_ConfigMethodsSupported);
 
-        amxd_trans_set_cstring_t(&trans, "ConfigMethodsSupported", TBufStr.buffer);
+        amxd_trans_set_csv_string_t(&trans, "ConfigMethodsSupported", TBufStr.buffer);
         wld_wps_ConfigMethods_mask_to_string(&TBufStr, pAP->WPS_ConfigMethodsEnabled);
 
         amxd_trans_set_cstring_t(&trans, "ConfigMethodsEnabled", TBufStr.buffer);
