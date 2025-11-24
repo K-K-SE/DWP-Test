@@ -983,8 +983,11 @@ define rrm_t{
 			 *  The PushButton and PIN methods MUST be supported.
 			 *  S@H comments: PIN covers LABEL, DISPLAY and KEYPAD bit pattern.
 			 *  Note combination KEYPAD and PushButton is forbidden
+			 *  @version 2.19.1
 			 */
-			%read-only string ConfigMethodsSupported;
+			%read-only csv_string ConfigMethodsSupported {
+				on action validate call check_enum ["USBFlashDrive", "Ethernet", "Label", "Display", "ExternalNFCToken", "IntegratedNFCToken", "NFCInterface", "PushButton", "PIN", "VirtualPushButton", "PhysicalPushButton", "VirtualDisplay", "PhysicalDisplay"];
+			}
 			/** Comma-separated list of strings. Each list item MUST
 			 *  be a member of the list reported by the
 			 *  ConfigMethodsSupported  parameter. Indicates WPS
