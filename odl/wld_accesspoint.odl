@@ -564,8 +564,9 @@ define rrm_t{
 			 *    <li>WPA3-Enterprise</li>
 			 *    <li>WPA2-WPA3-Enterprise</li>
 			 *  </ul>
+			 *  @version 2.19.1
 			 *  */
-			%read-only string ModesSupported;
+			%read-only csv_string ModesSupported;
 			/** <p>Comma-separated list of strings. Indicates which security
 			 *  modes this AccessPoint instance is allowed to use.
 			 *  Each list item is an enumeration of:</p>
@@ -757,14 +758,10 @@ define rrm_t{
 			 * enabled. We put this at the end because we expect that the
 			 * selected mode got a correct key. In case the key isn't filled in
 			 * the action is ignored.
+			 * @version 2.19.1
 			 */
-			%persistent string ModeEnabled = "WPA2-Personal" {
-				on action validate call check_enum ["None", "OWE",
-						"WEP-64","WEP-128","WEP-128iv",
-						"WPA-Personal","WPA2-Personal","WPA-WPA2-Personal",
-						"WPA3-Personal","WPA2-WPA3-Personal", "WPA3-Personal-Compatibility",
-						"WPA-Enterprise","WPA2-Enterprise","WPA-WPA2-Enterprise",
-						"WPA3-Enterprise","WPA2-WPA3-Enterprise"];
+			%persistent string ModeEnabled {
+				on action validate call check_is_in ".ModesSupported";
 				userflags %usersetting;
 			}
 
