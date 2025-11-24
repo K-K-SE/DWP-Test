@@ -238,7 +238,9 @@ define rrm_t{
 		 *  provides a mechanism for an ACS to label this instance for
 		 *  future reference. An initial unique value MUST be assigned
 		 *  when the CPE creates an instance of this object.*/
-		string Alias;
+		%persistent string Alias {
+			on action validate call check_maximum_length 64;
+		}
 
 		/**
 		 * Configurable instance alias to be used for higher layers.
