@@ -951,7 +951,9 @@ define rrm_t{
 			/** Keeps track of current (real) WPS activation status.
 			 *  Some configurations modes disable WPS!
 			 *  Still 'the intention of the user' that is tracked in the enable field is backuped. */
-			%read-only string Status;
+			%read-only string Status = "Disabled" {
+				on action validate call check_enum ["Disabled", "Error", "Unconfigured", "Configured", "SetupLocked"];
+			}
 			/** <p>Comma-separated list of strings. Indicates WPS
 			 *  configuration methods supported by the device. Each list
 			 *  item is an enumeration of:</p>
