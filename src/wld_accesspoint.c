@@ -911,7 +911,7 @@ void SyncData_AP2OBJ(amxd_object_t* object, T_AccessPoint* pAP, int set) {
         amxd_trans_select_object(&trans, secObj);
 
         swl_security_apModeMaskToString(TBuf, sizeof(TBuf), SWL_SECURITY_APMODEFMT_LEGACY, pAP->secModesSupported);
-        amxd_trans_set_cstring_t(&trans, "ModesSupported", TBuf);
+        amxd_trans_set_csv_string_t(&trans, "ModesSupported", TBuf);
 
         swl_security_apModeMaskToString(TBuf, sizeof(TBuf), SWL_SECURITY_APMODEFMT_LEGACY, pAP->secModesAvailable);
         amxd_trans_set_cstring_t(&trans, "ModesAvailable", TBuf);
