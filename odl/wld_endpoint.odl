@@ -177,6 +177,14 @@
 		}
 
 		/**
+		 * Multi-AP profile advertised by the connected peer (association response)
+		 */
+		%read-only uint8 PeerMultiAPProfile {
+			default 0;
+			on action validate call check_range { min = 0, max = 3 };
+		}
+
+		/**
 		 * Updates Multi-AP Default 802.1Q Setting subelement
 		 * Valid range is from 0 to 4094. 0 indicates VLAN disabled.
 		 */
@@ -806,4 +814,3 @@
 	} /* object EndPoint */
     }
 }
-
