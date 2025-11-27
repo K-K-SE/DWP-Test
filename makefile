@@ -148,6 +148,7 @@ doc:
 
 	$(eval ODLFILES += odl/wld.odl)
 	$(eval ODLFILES += odl/wld_definitions.odl)
+	$(eval ODLFILES += odl/wld_upc.odl)
 	$(eval ODLFILES += odl/wld_radio.odl)
 	$(eval ODLFILES += odl/wld_ssid.odl)
 	$(eval ODLFILES += odl/wld_accesspoint.odl)
