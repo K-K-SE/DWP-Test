@@ -1449,6 +1449,11 @@ define probelist_t{
                  * CCFS1 : Channel center frequency for a 160 or 320 MHz EHT BSS
                  * Disabled Subchannel Bitmap : 16-bit bitmap of disabled subchannels
                  * Basic EHT-MCS And Nss Set : indicates the EHT-MCSs for each number of spatial streams
+                 * EHT Default PE Duration : indicates that the PE field duration for an EHT TB PPDU
+                 * Group Addressed BU Indication Limit : indicate the presence of buffered group addressed frames of all other APs affiliated
+                 * with the same AP MLDs
+                 * Group Addressed BU Indication Exponent : contains an exponent based on which the number of bits in the Partial Virtual Bitmap
+                 * field for an AP MLD is calculated
                  * Example : WiFi.Radio.2.getEHTOperations() returned
                  * [
                  *    {
@@ -1458,7 +1463,10 @@ define probelist_t{
                  *        Control Channel Width = 2,
                  *        Disabled Subchannel Bitmap = 8,
                  *        Disabled Subchannel Bitmap Present = 1,
-                 *        EHT Operation Information Present = 1
+                 *        EHT Default PE Duration = 0,
+                 *        EHT Operation Information Present = 1,
+                 *        Group Addressed BU Indication Exponent = 0,
+                 *        Group Addressed BU Indication Limit = 0
                  *    }
                  * ]
                  */

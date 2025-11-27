@@ -382,6 +382,9 @@ static void test_getEHTOperations(void** state _UNUSED) {
     uint32_t eht_centerfreq1_cfg = pRad5->ehtOperationIE.ehtOpInfo.ccfs1;
     uint32_t eht_bitmap_cfg = pRad5->ehtOperationIE.ehtOpInfo.disabled_sub_channel_bitmap;
     uint32_t eht_mcs_nss_cfg = pRad5->ehtOperationIE.basic_eht_mcs_n_nss_set;
+    uint32_t eht_default_pe_duration_cfg = pRad5->ehtOperationIE.eht_default_pe_duration;
+    uint32_t eht_ga_bu_indication_limit_cfg = pRad5->ehtOperationIE.group_addressed_BU_indication_limit;
+    uint32_t eht_ga_bu_indication_exponent_cfg = pRad5->ehtOperationIE.group_addressed_BU_indication_exponent;
 
     uint32_t eht_operation_present_cfg = 0;
     if(eht_chwidth_cfg || eht_centerfreq_cfg || eht_centerfreq1_cfg || eht_bitmap_cfg) {
@@ -435,6 +438,21 @@ static void test_getEHTOperations(void** state _UNUSED) {
     ht_data = amxc_var_from_htable_it(hit);
     uint32_t eht_mcs_nss = amxc_var_dyncast(uint32_t, ht_data);
     ttb_assert_int_eq(eht_mcs_nss_cfg, eht_mcs_nss);
+
+    hit = amxc_htable_get(results, "EHT Default PE Duration");
+    ht_data = amxc_var_from_htable_it(hit);
+    uint32_t eht_default_pe_duration = amxc_var_dyncast(uint32_t, ht_data);
+    ttb_assert_int_eq(eht_default_pe_duration_cfg, eht_default_pe_duration_cfg);
+
+    hit = amxc_htable_get(results, "Group Addressed BU Indication Limit");
+    ht_data = amxc_var_from_htable_it(hit);
+    uint32_t eht_ga_bu_indication_limit = amxc_var_dyncast(uint32_t, ht_data);
+    ttb_assert_int_eq(eht_ga_bu_indication_limit_cfg, eht_ga_bu_indication_limit);
+
+    hit = amxc_htable_get(results, "Group Addressed BU Indication Exponent");
+    ht_data = amxc_var_from_htable_it(hit);
+    uint32_t eht_ga_bu_indication_exponent = amxc_var_dyncast(uint32_t, ht_data);
+    ttb_assert_int_eq(eht_ga_bu_indication_exponent_cfg, eht_ga_bu_indication_exponent);
 
     ttb_object_cleanReply(&reply, &replyVar);
 }

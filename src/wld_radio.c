@@ -5175,6 +5175,9 @@ amxd_status_t _getEHTOperations(amxd_object_t* object,
     amxc_var_add_key(uint8_t, retval, "Disabled Subchannel Bitmap Present", pR->ehtOperationIE.disabled_subchannel_bitmap_present);
     amxc_var_add_key(uint16_t, retval, "Disabled Subchannel Bitmap", pR->ehtOperationIE.ehtOpInfo.disabled_sub_channel_bitmap);
     amxc_var_add_key(uint32_t, retval, "Basic EHT-MCS And Nss Set", pR->ehtOperationIE.basic_eht_mcs_n_nss_set);
+    amxc_var_add_key(uint8_t, retval, "EHT Default PE Duration", pR->ehtOperationIE.eht_default_pe_duration);
+    amxc_var_add_key(uint8_t, retval, "Group Addressed BU Indication Limit", pR->ehtOperationIE.group_addressed_BU_indication_limit);
+    amxc_var_add_key(uint8_t, retval, "Group Addressed BU Indication Exponent", pR->ehtOperationIE.group_addressed_BU_indication_exponent);
 
     SAH_TRACEZ_OUT(ME);
     return amxd_status_ok;
