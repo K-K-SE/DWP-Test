@@ -264,7 +264,6 @@ define rrm_t{
 		/** Indicates whether or not beacons include the SSID name. */
 		%persistent bool SSIDAdvertisementEnabled{
 			default true;
-			userflags %usersetting;
 		}
 		/** The maximum number of retransmission for a packet. This
 		 *  corresponds to IEEE 802.11 parameter
@@ -283,14 +282,12 @@ define rrm_t{
 		 *  this is indicated in beacon frames.*/
 		%persistent bool WMMEnable{
 			default true;
-			userflags %upc;
 		}
 		/** <p>Whether U-APSD support is currently enabled. When
 		 *  enabled, this is indicated in beacon frames.</p> Note:
 		 *  U-APSD can only be enabled if WMM is also enabled. */
 		%persistent bool UAPSDEnable {
 			default false;
-			userflags %upc;
 		}
 
 		/** <p>Enable / Disable the MultiCast feature on the interface
@@ -330,7 +327,6 @@ define rrm_t{
 		/** Enables or disables this access point.*/
 		%persistent bool Enable{
 			default false;
-			userflags %usersetting;
 		}
 
 		/**
@@ -425,7 +421,6 @@ define rrm_t{
 		%persistent string MACFilterAddressList {
 			on action validate call wld_ap_validateAddressList_pvf;
 			default "";
-			userflags %upc;
 		}
 
 		/**
@@ -434,7 +429,6 @@ define rrm_t{
 		 */
 		%persistent bool MACAddressControlEnabled {
 			default false;
-			userflags %upc;
 		}
 
 		/**
@@ -609,7 +603,6 @@ define rrm_t{
 			    regardless of the actual value.</i>*/
 			%persistent string PreSharedKey{
 				on action validate call wld_ap_validatePreSharedKey_pvf;
-				userflags %upc;
 			}
 			/** <p>A passphrase from which the PreSharedKey  is to be
 			 *  generated, for WPA-Personal  or WPA2-Personal  or
@@ -625,7 +618,6 @@ define rrm_t{
 			 * or 256 bit secret, entered as a 64 characters hex key.*/
 			%persistent string KeyPassPhrase = "password" {
 				on action validate call wld_ap_validateKeyPassPhrase_pvf;
-				userflags %usersetting;
 			}
 			/**  <p>The interval (expressed in seconds) in which the keys are
 			 *   re-generated. This is applicable to WPA, WPA2 and Mixed
@@ -634,7 +626,6 @@ define rrm_t{
 			 *   WEP-64 WEP-128 or WEP-128uv.</p>*/
 			%persistent uint32 RekeyingInterval {
 				default 3600;
-				userflags %upc;
 			}
 			/** Transition interface for OWE Transition Mode
 			 *  Link current VAP to the other VAP needed for transition
@@ -684,7 +675,6 @@ define rrm_t{
 			%persistent string SAEPassphrase{
 				on action validate call wld_ap_validateSaePassphrase_pvf;
 				default "";
-				userflags %upc;
 			}
 			/**  <p>WPA-key encryption Mode</p>*/
 			%persistent string EncryptionMode = "Default" {
@@ -761,7 +751,6 @@ define rrm_t{
 						"WPA3-Personal","WPA2-WPA3-Personal", "WPA3-Personal-Compatibility",
 						"WPA-Enterprise","WPA2-Enterprise","WPA-WPA2-Enterprise",
 						"WPA3-Enterprise","WPA2-WPA3-Enterprise"];
-				userflags %usersetting;
 			}
 
 			/** Management Frame Protection configuration applicable when ModeEnabled is set
@@ -812,7 +801,6 @@ define rrm_t{
 			%persistent string Mode {
 				on action validate call check_enum ["Off","WhiteList","BlackList"];
 				default "Off";
-				userflags %upc;
 			}
 
 			/** This is the list of MAC-addresses to be allowed/denied depending on the MAC-filtering mode. */
@@ -826,7 +814,6 @@ define rrm_t{
 				%persistent string MACAddress {
 					on action validate call is_valid_macaddr;
 					on action validate call wld_ap_validateMfMac_pvf;
-					userflags %upc;
 				}
 			}
 
@@ -839,7 +826,6 @@ define rrm_t{
 			 */
 			%persistent bool TempBlacklistEnable{
 				default true;
-				userflags %upc;
 			}
 
 			/**
@@ -944,7 +930,6 @@ define rrm_t{
 			 *  design the default is disable. */
 			%persistent bool Enable{
 				default false;
-				userflags %upc;
 			}
 			/** Keeps track of current (real) WPS activation status.
 			 *  Some configurations modes disable WPS!
@@ -981,9 +966,7 @@ define rrm_t{
 			 *  be a member of the list reported by the
 			 *  ConfigMethodsSupported  parameter. Indicates WPS
 			 *  configuration methods enabled on the device.*/
-			%persistent string ConfigMethodsEnabled{
-				userflags %upc;
-			}
+			%persistent string ConfigMethodsEnabled;
 
 			bool CertModeEnable{
 				default false;

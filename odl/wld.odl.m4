@@ -258,7 +258,13 @@ m4_ifelse(DISABLE_NETMODEL,y,,``
         "/usr/bin/mods/amxb/"`,'
         "/usr/bin/mods/usp/"
     ];)
-m4_ifelse(DISABLE_PERSIST,y,,``
+
+     m4_ifelse(DISABLE_PERSIST,y,,``
+     define-behavior = {
+        existing-object = "update",
+        existing-parameter = "update"
+    };
+
     //persistent storage
     pcm_svc_config = {
         "Objects" = "WiFi",
@@ -276,6 +282,8 @@ import "mod-dmext.so";
 
 include "${definition_file}";
 
+m4_ifelse(DISABLE_PERSIST,y,,``
+include "wld_upc.odl";'')
 
 %define {
     entry-point wld.wld_main;

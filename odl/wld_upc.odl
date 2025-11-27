@@ -1,0 +1,133 @@
+%populate{
+    object WiFi{
+	object AccessPoint{
+	    parameter Enable{
+		userflags %upc;
+	    }
+	    parameter WMMEnable{
+		userflags %upc;
+	    }
+	    parameter UAPSDEnable{
+		userflags %upc;
+	    }
+	    parameter MACFilterAddressList{
+		userflags %upc;
+	    }
+	    parameter MACAddressControlEnabled{
+		userflags %upc, %usersetting;
+	    }
+	    object Security{
+		parameter PreSharedKey{
+		     userflags %upc;
+		}
+		parameter KeyPassPhrase{
+		     userflags %usersetting, %upc;
+		}
+		parameter RekeyingInterval{
+		     userflags %upc;
+		}
+	        parameter SAEPassphrase{
+		     userflags %upc;
+		}
+		parameter ModeEnabled{
+		     userflags %usersetting, %upc;
+		}
+	    }
+	    object MACFiltering{
+		parameter Mode{
+		    userflags %upc, %usersetting;
+		}
+		object Entry{
+		    parameter MACAddress{
+			userflags %upc, %usersetting;
+		    }
+		}
+                parameter TempBlacklistEnable{
+		    userflags %upc;
+		}
+	   }
+           object WPS{
+		parameter Enable{
+		    userflags %upc;
+		}
+		parameter ConfigMethodsEnabled{
+		    userflags %upc;
+		}
+	   }
+	
+       }
+       object SSID{
+	    parameter Name{
+		userflags %upc;
+	    }
+	    parameter Description{
+		userflags %upc;
+	    }
+	    parameter SSID{
+		userflags %usersetting, %upc;
+	    }
+	    parameter Status{
+		userflags %upc;
+	    }
+	    parameter Enable{
+		userflags %upc;
+	    }
+       }
+      object Radio{
+	  parameter OperatingStandards{
+		userflags %upc, %usersetting;
+	  }
+	  parameter AutoChannelEnable{
+		userflags %upc, %usersetting;
+	  }
+	  parameter Channel{
+		userflags %upc, %usersetting;
+	  }
+	  parameter OperatingChannelBandwidth{
+		userflags %upc, %usersetting;
+	  }
+	  parameter TransmitPower{
+		userflags %upc, %usersetting;
+	  }
+	  parameter Enable{
+		userflags %upc;
+	  }
+     }
+     object EndPoint{
+	  parameter ProfileReference{
+		userflags %upc;
+	  }
+	  object Profile{
+	      parameter	Enable{
+		   userflags %upc;
+	      }
+	      parameter Alias{
+		   userflags %upc;
+	      }
+	      parameter SSID{
+		   userflags %upc;
+	      }
+	      parameter Location{
+		   userflags %upc;
+	      }
+	      parameter Priority{
+		   userflags %upc;
+	      }
+	      object Security{
+		  parameter ModeEnabled{
+			userflags %upc;
+		  }
+		  parameter PreSharedKey{
+		        userflags %upc;
+		  }
+		  parameter KeyPassPhrase{
+			userflags %upc;
+		  }
+		  parameter SAEPassphrase{
+			userflags %upc;
+		  }
+             }
+         }
+     }
+  }
+}

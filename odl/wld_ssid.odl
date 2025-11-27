@@ -161,9 +161,7 @@
 		 * Description of the SSID.
 		 * Ex: "Guest SSID"
 		 */
-		%persistent %protected string Description {
-			userflags %upc;
-		}
+		%persistent %protected string Description;
 
 		/**
 		 * Custom netdev interface name:
@@ -219,7 +217,6 @@
 		%persistent string SSID{
 			on action validate call wld_ssid_validateSSID_pvf;
 			default "SSID_NOT_SET";
-			userflags %usersetting;
 		}
 		
 		/**
