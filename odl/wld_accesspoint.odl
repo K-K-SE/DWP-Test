@@ -238,7 +238,9 @@ define rrm_t{
 		 *  provides a mechanism for an ACS to label this instance for
 		 *  future reference. An initial unique value MUST be assigned
 		 *  when the CPE creates an instance of this object.*/
-		string Alias;
+		%persistent string Alias {
+			on action validate call check_maximum_length 64;
+		}
 
 		/**
 		 * Configurable instance alias to be used for higher layers.
@@ -561,7 +563,7 @@ define rrm_t{
 			 *    <li>WPA2-WPA3-Enterprise</li>
 			 *  </ul>
 			 *  */
-			%read-only string ModesSupported;
+			%read-only csv_string ModesSupported;
 			/** <p>Comma-separated list of strings. Indicates which security
 			 *  modes this AccessPoint instance is allowed to use.
 			 *  Each list item is an enumeration of:</p>
@@ -754,13 +756,8 @@ define rrm_t{
 			 * selected mode got a correct key. In case the key isn't filled in
 			 * the action is ignored.
 			 */
-			%persistent string ModeEnabled = "WPA2-Personal" {
-				on action validate call check_enum ["None", "OWE",
-						"WEP-64","WEP-128","WEP-128iv",
-						"WPA-Personal","WPA2-Personal","WPA-WPA2-Personal",
-						"WPA3-Personal","WPA2-WPA3-Personal", "WPA3-Personal-Compatibility",
-						"WPA-Enterprise","WPA2-Enterprise","WPA-WPA2-Enterprise",
-						"WPA3-Enterprise","WPA2-WPA3-Enterprise"];
+			%persistent string ModeEnabled {
+				on action validate call check_is_in ".ModesSupported";
 				userflags %usersetting;
 			}
 
@@ -949,7 +946,9 @@ define rrm_t{
 			/** Keeps track of current (real) WPS activation status.
 			 *  Some configurations modes disable WPS!
 			 *  Still 'the intention of the user' that is tracked in the enable field is backuped. */
-			%read-only string Status;
+			%read-only string Status = "Disabled" {
+				on action validate call check_enum ["Disabled", "Error", "Unconfigured", "Configured", "SetupLocked"];
+			}
 			/** <p>Comma-separated list of strings. Indicates WPS
 			 *  configuration methods supported by the device. Each list
 			 *  item is an enumeration of:</p>
@@ -976,7 +975,9 @@ define rrm_t{
 			 *  S@H comments: PIN covers LABEL, DISPLAY and KEYPAD bit pattern.
 			 *  Note combination KEYPAD and PushButton is forbidden
 			 */
-			%read-only string ConfigMethodsSupported;
+			%read-only csv_string ConfigMethodsSupported {
+				on action validate call check_enum ["USBFlashDrive", "Ethernet", "Label", "Display", "ExternalNFCToken", "IntegratedNFCToken", "NFCInterface", "PushButton", "PIN", "VirtualPushButton", "PhysicalPushButton", "VirtualDisplay", "PhysicalDisplay"];
+			}
 			/** Comma-separated list of strings. Each list item MUST
 			 *  be a member of the list reported by the
 			 *  ConfigMethodsSupported  parameter. Indicates WPS
