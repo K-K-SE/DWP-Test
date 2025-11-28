@@ -2007,7 +2007,7 @@ void syncData_Radio2OBJ(amxd_object_t* object, T_Radio* pR, int set) {
 
         swl_conv_uint8ArrayToChar(TBuf, sizeof(TBuf), pR->possibleChannels, pR->nrPossibleChannels);
         amxd_trans_set_cstring_t(&trans, "PossibleChannels", TBuf);
-        swl_conv_transParamSetMask(&trans, "SupportedOperatingChannelBandwidth", pR->supportedChannelBandwidth, swl_radBw_str, SWL_RAD_BW_MAX);
+        swl_conv_transParamSetMask(&trans, "SupportedOperatingChannelBandwidths", pR->supportedChannelBandwidth, swl_radBw_str, SWL_RAD_BW_MAX);
         swl_conv_transParamSetMask(&trans, "ApplicableOperatingChannelBandwidths", pR->applicableChannelBandwidths, swl_radBw_str, SWL_RAD_BW_MAX);
         amxd_trans_set_int32_t(&trans, "AutoChannelSupported", pR->autoChannelSupported);
         amxd_trans_set_int32_t(&trans, "AutoChannelRefreshPeriod", pR->autoChannelRefreshPeriod);
@@ -4025,7 +4025,7 @@ void wld_rad_chan_update_model(T_Radio* pRad, amxd_trans_t* trans) {
         amxd_trans_set_cstring_t(targetTrans, "OperatingChannelBandwidth", swl_radBw_str[pRad->operatingChannelBandwidth]);
     }
     amxd_trans_set_cstring_t(targetTrans, "CurrentOperatingChannelBandwidth", swl_radBw_str[pRad->runningChannelBandwidth]);
-    swl_conv_transParamSetMask(targetTrans, "SupportedOperatingChannelBandwidth", pRad->supportedChannelBandwidth,
+    swl_conv_transParamSetMask(targetTrans, "SupportedOperatingChannelBandwidths", pRad->supportedChannelBandwidth,
                                swl_radBw_str, SWL_RAD_BW_MAX);
     swl_conv_transParamSetMask(targetTrans, "ApplicableOperatingChannelBandwidths", pRad->applicableChannelBandwidths,
                                swl_radBw_str, SWL_RAD_BW_MAX);
