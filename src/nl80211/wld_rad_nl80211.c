@@ -385,6 +385,17 @@ swl_rc_ne wld_rad_nl80211_getAirstats(T_Radio* pRadio, wld_airStats_t* pStats) {
         return retVal;
     }
 
+    // If no survey has been found, no scan occurs, scan only current channel once to retrieve default values.
+    if((nChanSurveyInfo == 0) && (pRadio->scanState.lastScanTime == 0) && (pRadio->status == RST_UP)) {
+        wld_scanArgs_t* scanArgs = &pRadio->scanState.cfg.scanArguments;
+        memset(scanArgs, 0, sizeof(wld_scanArgs_t));
+        scanArgs->chanlist[0] = pRadio->channel;
+        scanArgs->chanCount = 1;
+        wld_scan_start(pRadio, SCAN_TYPE_INTERNAL, "FirstScan");
+        free(pChanSurveyInfoList);
+        return retVal;
+    }
+
     wld_nl80211_channelSurveyInfo_t* pChanSurveyInfo;
     for(uint32_t id = 0; id < nChanSurveyInfo; id++) {
         pChanSurveyInfo = &pChanSurveyInfoList[id];
