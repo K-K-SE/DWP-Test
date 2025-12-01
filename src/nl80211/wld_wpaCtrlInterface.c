@@ -538,6 +538,31 @@ bool wld_wpaCtrlInterface_checkConnectionPath(const wld_wpaCtrlInterface_t* pIfa
 }
 
 /**
+ * @brief validate wpactrl interface connections by pinging server over the cmd sock
+ * If requests fails with errno code indicating invalid connection fd
+ * then the interface will be reset and marked as non-ready
+ *
+ * @param pIface pointer to wpactrl interface context
+ * @param closeInvalidSock flag to indicate whether closing the old iface connections if refused
+ *        by the system call
+ *
+ * @return SWL_RC_OK when successful (PING sent, PONG received), error code otherwise
+ */
+swl_rc_ne wld_wpaCtrlInterface_validateConnections(wld_wpaCtrlInterface_t* pIface, bool closeInvalidSock) {
+    ASSERTS_NOT_NULL(pIface, SWL_RC_INVALID_PARAM, ME, "NULL");
+    ASSERTS_TRUE(pIface->isReady, SWL_RC_INVALID_STATE, ME, "iface %s not yet ready", pIface->name);
+    swl_rc_ne rc = wld_wpaCtrlConnection_sendCmdCheckResponseExt(pIface->cmdConn, "PING", "PONG", 100);
+    if(rc == SWL_RC_ERROR) {
+        if(((errno == ECONNREFUSED) || (errno == ENOTCONN)) && closeInvalidSock) {
+            SAH_TRACEZ_WARNING(ME, "%s: iface ping refused => reset connections for next try", pIface->name);
+            pIface->isReady = false;
+            wld_wpaCtrlInterface_close(pIface);
+        }
+    }
+    return rc;
+}
+
+/**
  * @brief return inode of wpactrl server socket file
  *
  * @param wpaCtrlInterface pointer to interface context
@@ -575,8 +600,16 @@ bool wld_wpaCtrlInterface_open(wld_wpaCtrlInterface_t* pIface) {
      * create a socket for event
      * and send attach command to wpa_ctrl server to register for unsolicited msg
      */
-    if((!swl_rc_isOk(wld_wpaCtrlConnection_open(pIface->eventConn))) ||
-       (!swl_rc_isOk(wld_wpaCtrlConnection_sendCmdCheckResponseExt(pIface->eventConn, "ATTACH", "OK", 100)))) {
+    swl_rc_ne rc = wld_wpaCtrlConnection_open(pIface->eventConn);
+    ASSERT_TRUE(swl_rc_isOk(rc), false, ME, "%s: fail to open event connection", pIface->name);
+    rc = wld_wpaCtrlConnection_sendCmdCheckResponseExt(pIface->eventConn, "ATTACH", "OK", 100);
+    if(!swl_rc_isOk(rc)) {
+        if(rc == SWL_RC_ERROR) {
+            if((errno == ECONNREFUSED) || (errno == ENOTCONN)) {
+                SAH_TRACEZ_WARNING(ME, "%s: event connection refused => reset connection for next try", pIface->name);
+                wld_wpaCtrlConnection_close(pIface->eventConn);
+            }
+        }
         SAH_TRACEZ_ERROR(ME, "%s: fail to establish event connection", pIface->name);
         return false;
     }

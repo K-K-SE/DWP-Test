@@ -85,6 +85,7 @@ void wld_wpaCtrlInterface_setEnable(wld_wpaCtrlInterface_t* pIface, bool enable)
 bool wld_wpaCtrlInterface_isEnabled(const wld_wpaCtrlInterface_t* pIface);
 const char* wld_wpaCtrlInterface_getConnectionDirPath(const wld_wpaCtrlInterface_t* pIface);
 bool wld_wpaCtrlInterface_checkConnectionPath(const wld_wpaCtrlInterface_t* pIface);
+swl_rc_ne wld_wpaCtrlInterface_validateConnections(wld_wpaCtrlInterface_t* pIface, bool closeInvalidSock);
 uint64_t wld_wpaCtrlInterface_getConnectionInode(const wld_wpaCtrlInterface_t* pIface);
 const char* wld_wpaCtrlInterface_getConnectionSockName(const wld_wpaCtrlInterface_t* pIface);
 

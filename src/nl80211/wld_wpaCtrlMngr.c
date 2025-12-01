@@ -170,16 +170,19 @@ swl_rc_ne wld_wpaCtrlMngr_checkAllIfaces(wld_wpaCtrlMngr_t* pMgr) {
                     }
                 }
             }
-            if((!wld_wpaCtrlInterface_isReady(pIface)) && ((pCurrMgr == pMgr) || (pGlSk != NULL))) {
-                bool isEnabled = wld_wpaCtrlInterface_isEnabled(pIface);
-                wld_wpaCtrlInterface_setEnable(pIface, true);
-                if(!wld_wpaCtrlInterface_open(pIface)) {
-                    /*
-                     * restore previous wpactrl iface enabling state
-                     * when failing to connect, while a first one succeeded
-                     */
-                    if(wld_wpaCtrlMngr_countReadyInterfaces(pMgr) > 0) {
-                        wld_wpaCtrlInterface_setEnable(pIface, isEnabled);
+            if(((pCurrMgr == pMgr) || (pGlSk != NULL))) {
+                wld_wpaCtrlInterface_validateConnections(pIface, true);
+                if(!wld_wpaCtrlInterface_isReady(pIface)) {
+                    bool isEnabled = wld_wpaCtrlInterface_isEnabled(pIface);
+                    wld_wpaCtrlInterface_setEnable(pIface, true);
+                    if(!wld_wpaCtrlInterface_open(pIface)) {
+                        /*
+                         * restore previous wpactrl iface enabling state
+                         * when failing to connect, while a first one succeeded
+                         */
+                        if(wld_wpaCtrlMngr_countReadyInterfaces(pMgr) > 0) {
+                            wld_wpaCtrlInterface_setEnable(pIface, isEnabled);
+                        }
                     }
                 }
             }
