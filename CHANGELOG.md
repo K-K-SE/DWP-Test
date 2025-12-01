@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.36.2 - 2025-12-01(15:39:29 +0000)
+
+### Other
+
+- : Noise equals 0
+
 ## Release sah-next_v7.36.1 - 2025-11-13(10:06:41 +0000)
 
 ### Other
