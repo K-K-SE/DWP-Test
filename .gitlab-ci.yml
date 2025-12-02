@@ -3,7 +3,7 @@ variables:
   PC_XC_WRT_DEFAULT: "on"
   PC_XC_WRT_X86_64_GLIBC_23_05: "off"
   PC_UNIT_TESTS: "on"
-  PC_EXTRA_UNIT_TEST_DEPS: "libnl"
+  PC_EXTRA_UNIT_TEST_DEPS: "libnl libtest-toolbox"
 
 include:
   - remote: 'https://gitlab.com/prpl-foundation/tooling/yml-templates/raw/dev_export_staging_dir/.component-pipeline.yml'
