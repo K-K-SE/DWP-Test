@@ -6,5 +6,5 @@ variables:
   PC_EXTRA_UNIT_TEST_DEPS: "libnl"
 
 include:
-  - remote: 'https://gitlab.com/prpl-foundation/tooling/yml-templates/raw/main/.component-pipeline.yml'
+  - remote: 'https://gitlab.com/prpl-foundation/tooling/yml-templates/raw/dev_export_staging_dir/.component-pipeline.yml'
 
