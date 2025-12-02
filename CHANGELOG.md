@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.36.3 - 2025-12-02(10:06:38 +0000)
+
+### Other
+
+- - Reconnect Timer never triggering.
+
 ## Release sah-next_v7.36.2 - 2025-12-01(15:39:29 +0000)
 
 ### Other
