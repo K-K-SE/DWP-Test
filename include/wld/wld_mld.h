@@ -101,6 +101,7 @@ typedef struct {
     wld_mldGroup_t* pGroup;       /* Back pointer to parent group */
     wld_mldLink_t* pPrimLink;     /* Primary link for this MLD */
     wld_apMldCfg_t Cfg;
+    amxc_llist_t tidLinkMapList;
 } wld_mld_t;
 
 /**
@@ -114,6 +115,16 @@ struct wld_mldLink {
     wld_mld_t* pMld;              /* Back pointer to parent MLD */
     bool configured;              /* Indicates whether link has been configured */
 };
+
+typedef struct {
+    amxc_llist_it_t it;
+    uint32_t tid;
+    char* direction;
+    uint32_t* linkIDs;
+    size_t linkIDCount;
+    bool enable;
+    amxd_object_t* obj;
+} wld_tidLinkMap_t;
 
 /*
  * event needed to make mld members react when one link / mld change

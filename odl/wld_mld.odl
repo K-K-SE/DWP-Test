@@ -61,160 +61,193 @@
 ****************************************************************************/
 
 %define {
-	select WiFi {
+    select WiFi {
 
-		/**
-		 * Maximum number of MLDs supported by the platform.
-		 */
-		%persistent %read-only uint32 MaxNumMLDs {
-			default 3;
-		}
+        /**
+         * Maximum number of MLDs supported by the platform.
+         */
+        %persistent %read-only uint32 MaxNumMLDs {
+            default 3;
+        }
 
-		/**
-		 * Maximum number of affiliated APs (links) per MLD supported by the platform.
-		 */
-		%persistent %read-only uint32 APMLDMaxLinks {
-			default 4;
-		}
+        /**
+         * Maximum number of affiliated APs (links) per MLD supported by the platform.
+         */
+        %persistent %read-only uint32 APMLDMaxLinks {
+            default 4;
+        }
 
-		/**
-		 * APMLD table representing Multi-Link Device instances.
-		 */
-		%persistent object APMLD[] {
+        /**
+         * APMLD table representing Multi-Link Device instances.
+         */
+        %persistent object APMLD[] {
 
-			/**
-			 * The MAC address identifying this MLD.
-			 */
-			%persistent %read-only string MLDMACAddress {
-				default "00:00:00:00:00:00";
-			}
+            /**
+             * The MAC address identifying this MLD.
+             */
+            %persistent %read-only string MLDMACAddress {
+                default "00:00:00:00:00:00";
+            }
 
-			/**
-			 * Number of affiliated APs (links) under this MLD.
-			 */
-			%persistent %read-only uint32 AffiliatedAPNumberOfEntries {
-				default 0;
-			}
-			%persistent %read-only int32 MLDID;
+            /**
+             * Number of affiliated APs (links) under this MLD.
+             */
+            %persistent %read-only uint32 AffiliatedAPNumberOfEntries {
+                default 0;
+            }
+            %persistent %read-only int32 MLDID;
 
-			%persistent object APMLDConfig {
-				on event "*" call wld_ap_setMLDConfig_ocf;
+            %persistent object APMLDConfig {
+                on event "*" call wld_ap_setMLDConfig_ocf;
 
-				/**
-				 * Configure if the Enhanced Multi-Link Multi-Radio (EMLMR) operation is enabled on this AP MLD.
-				 * Note that this shall only be applied if EMLMRSupport is present.
-				 * 0 disable.
-				 * 1 enable.
-				 * -1 driver default.
-				 */
-				%persistent int8 EMLMREnabled {
-					on action validate call check_range { min = -1, max = 1 };
-					default -1;
-				}
+                /**
+                 * Configure if the Enhanced Multi-Link Multi-Radio (EMLMR) operation is enabled on this AP MLD.
+                 * Note that this shall only be applied if EMLMRSupport is present.
+                 * 0 disable.
+                 * 1 enable.
+                 * -1 driver default.
+                 */
+                %persistent int8 EMLMREnabled {
+                    on action validate call check_range { min = -1, max = 1 };
+                    default -1;
+                }
 
-				/**
-				 * Configure if Enhanced Multi-Link Single-Radio (EMLSR) operation is enabled on this AP MLD.
-				 * Note that this shall only be applied if EMLSRSupport is present.
-				 * 0 disable.
-				 * 1 enable.
-				 * -1 driver default.
-				 */
-				%persistent int8 EMLSREnabled {
-					on action validate call check_range { min = -1, max = 1 };
-					default -1;
-				}
+                /**
+                 * Configure if Enhanced Multi-Link Single-Radio (EMLSR) operation is enabled on this AP MLD.
+                 * Note that this shall only be applied if EMLSRSupport is present.
+                 * 0 disable.
+                 * 1 enable.
+                 * -1 driver default.
+                 */
+                %persistent int8 EMLSREnabled {
+                    on action validate call check_range { min = -1, max = 1 };
+                    default -1;
+                }
 
-				/**
-				 * Configure if Simultaneous Transmit and Receive (STR) operation is enabled on this AP MLD.
-				 * 0 disable.
-				 * 1 enable.
-				 * -1 driver default.
-				 */
-				%persistent int8 STREnabled {
-					on action validate call check_range { min = -1, max = 1 };
-					default -1;
-				}
+                /**
+                 * Configure if Simultaneous Transmit and Receive (STR) operation is enabled on this AP MLD.
+                 * 0 disable.
+                 * 1 enable.
+                 * -1 driver default.
+                 */
+                %persistent int8 STREnabled {
+                    on action validate call check_range { min = -1, max = 1 };
+                    default -1;
+                }
 
-				/**
-				 * Configure if Non-Simultaneous Transmit and Receive (NSTR) operation is enabled on this AP MLD.
-				 * 0 disable.
-				 * 1 enable.
-				 * -1 driver default.
-				 */
-				%persistent int8 NSTREnabled {
-					on action validate call check_range { min = -1, max = 1 };
-					default -1;
-				}
-			}
+                /**
+                 * Configure if Non-Simultaneous Transmit and Receive (NSTR) operation is enabled on this AP MLD.
+                 * 0 disable.
+                 * 1 enable.
+                 * -1 driver default.
+                 */
+                %persistent int8 NSTREnabled {
+                    on action validate call check_range { min = -1, max = 1 };
+                    default -1;
+                }
+            }
 
-			%persistent object AffiliatedAP[] {
-				%persistent %read-only string BSSID {
-					default "";
-				}
-				%persistent %read-only int8 LinkID;
+            %persistent object AffiliatedAP[] {
+                %persistent %read-only string BSSID {
+                    default "";
+                }
+                %persistent %read-only int8 LinkID;
 
-				%read-only object Stats {
-					on action read call wld_affAP_getMloStats_orf;
+                %read-only object Stats {
+                    on action read call wld_affAP_getMloStats_orf;
 
-					/**
-					 * The number of packets transmitted to the Affiliated AP.
-					 * Note: this counter counts only MLD traffic through this BSSID, not legacy (non-MLD) traffic.
-					 */
-					%volatile %read-only uint32 PacketsSent;
+                    /**
+                     * The number of packets transmitted to the Affiliated AP.
+                     * Note: this counter counts only MLD traffic through this BSSID, not legacy (non-MLD) traffic.
+                     */
+                    %volatile %read-only uint32 PacketsSent;
 
-					/**
-					 * The total number of packets received from the associated client MLD.
-					 */
-					%volatile %read-only uint32 PacketsReceived;
+                    /**
+                     * The total number of packets received from the associated client MLD.
+                     */
+                    %volatile %read-only uint32 PacketsReceived;
 
-					/**
-					 * Total number of unicast bytes transmitted to MLD STAs associated with the affiliated AP.
-					 * [EasyMesh] source: Affiliated AP Metrics TLV.
-					 */
-					%volatile %read-only uint32 UnicastBytesSent;
+                    /**
+                     * Total number of unicast bytes transmitted to MLD STAs associated with the affiliated AP.
+                     * [EasyMesh] source: Affiliated AP Metrics TLV.
+                     */
+                    %volatile %read-only uint32 UnicastBytesSent;
 
-					/**
-					 * Total number of unicast bytes received from MLD STAs associated with the affiliated AP.
-					 * [EasyMesh] source: Affiliated AP Metrics TLV.
-					 */
-					%volatile %read-only uint32 UnicastBytesReceived;
+                    /**
+                     * Total number of unicast bytes received from MLD STAs associated with the affiliated AP.
+                     * [EasyMesh] source: Affiliated AP Metrics TLV.
+                     */
+                    %volatile %read-only uint32 UnicastBytesReceived;
 
-					/**
-					 * The number of packets which could not be transmitted by the Affiliated AP due to errors.
-					 * This counter counts only MLD traffic through this BSSID, not legacy (non-MLD) traffic.
-					 * [EasyMesh] source: Affiliated AP Metrics TLV.
-					 */
-					%volatile %read-only uint32 ErrorsSent;
+                    /**
+                     * The number of packets which could not be transmitted by the Affiliated AP due to errors.
+                     * This counter counts only MLD traffic through this BSSID, not legacy (non-MLD) traffic.
+                     * [EasyMesh] source: Affiliated AP Metrics TLV.
+                     */
+                    %volatile %read-only uint32 ErrorsSent;
 
-					/**
-					 * Total multicast bytes transmitted to MLD STAs associated with the affiliated AP.
-					 * [EasyMesh] source: Affiliated AP Metrics TLV.
-					 */
-					%volatile %read-only uint32 MulticastBytesSent;
+                    /**
+                     * Total multicast bytes transmitted to MLD STAs associated with the affiliated AP.
+                     * [EasyMesh] source: Affiliated AP Metrics TLV.
+                     */
+                    %volatile %read-only uint32 MulticastBytesSent;
 
-					/**
-					 * Total multicast bytes received from MLD STAs associated with the affiliated AP.
-					 * [EasyMesh] source: Affiliated AP Metrics TLV.
-					 */
-					%volatile %read-only uint32 MulticastBytesReceived;
+                    /**
+                     * Total multicast bytes received from MLD STAs associated with the affiliated AP.
+                     * [EasyMesh] source: Affiliated AP Metrics TLV.
+                     */
+                    %volatile %read-only uint32 MulticastBytesReceived;
 
-					/**
-					 * Total broadcast bytes transmitted to MLD STAs associated with the affiliated AP.
-					 * [EasyMesh] source: Affiliated AP Metrics TLV.
-					 */
-					%volatile %read-only uint32 BroadcastBytesSent;
+                    /**
+                     * Total broadcast bytes transmitted to MLD STAs associated with the affiliated AP.
+                     * [EasyMesh] source: Affiliated AP Metrics TLV.
+                     */
+                    %volatile %read-only uint32 BroadcastBytesSent;
 
-					/**
-					 * Total broadcast bytes received from MLD STAs associated with the affiliated AP.
-					 * [EasyMesh] source: Affiliated AP Metrics TLV.
-					 */
-					%volatile %read-only uint32 BroadcastBytesReceived;
+                    /**
+                     * Total broadcast bytes received from MLD STAs associated with the affiliated AP.
+                     * [EasyMesh] source: Affiliated AP Metrics TLV.
+                     */
+                    %volatile %read-only uint32 BroadcastBytesReceived;
 
-				}
-			}
+                }
+            }
 
-		}
+            %persistent object TIDLinkMap[]{
+                counted with TIDLinkMapNumberOfEntries;
+                on action validate call wld_apMld_validateTIDLinkMap_ovf;
+                on action destroy call wld_apMld_tidLinkMap_delInst_odf;
+                on event "*" call wld_apMld_setTIDLinkMap_ocf;
 
-	}
+                /**
+                 * A non-volatile handle used to reference this instance. Alias
+                 * provides a mechanism for an ACS to label this instance for
+                 * future reference. An initial unique value MUST be assigned
+                 * when the CPE creates an instance of this object.
+                 */
+                %persistent %unique %key string Alias;
 
+                %persistent uint32 TID {
+                    on action validate call check_range { min = 0, max = 7 };
+                    default 0;
+                }
+
+                %persistent string Direction {
+                    on action validate call check_enum ["Uplink", "Downlink"];
+                    default "Uplink";
+                }
+
+                %persistent csv_string LinkID {
+                    on action validate call csv_values_matches_regexp "^([0-9]|1[0-5])$";
+                    default 0;
+                }
+
+                %persistent bool Enable {
+                    default false;
+                }
+            }
+        void addTIDLinkMap(%in %mandatory uint32 tid, %in %mandatory string direction, %in %mandatory csv_string linkId, %in bool enable);
+        void delTIDLinkMap(%in %mandatory uint32 tid, %in %mandatory string direction);
+        }
+    }
 }

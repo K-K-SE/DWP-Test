@@ -155,4 +155,5 @@ swl_rc_ne wld_ap_hostapd_getCfgInterface(T_AccessPoint* pAP, char* valStr, size_
 const char* wld_hostapd_ap_selectApLinkIface(T_AccessPoint* pAP);
 bool wld_ap_hostapd_isMainStaMldLink(T_AccessPoint* pAP, swl_macBin_t* pMacBin);
 
+swl_rc_ne wld_ap_hostapd_advertised_ttlm(T_AccessPoint* pAp, uint16_t linkMap, uint16_t mapSwitchTime, uint32_t expectedDur, uint8_t linkMapSize);
 #endif /* __WLD_AP_API_H__ */

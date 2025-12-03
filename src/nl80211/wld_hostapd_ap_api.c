@@ -1602,3 +1602,18 @@ swl_rc_ne wld_ap_hostapd_getCfgInterface(T_AccessPoint* pAP, char* valStr, size_
     return rc;
 }
 
+swl_rc_ne wld_ap_hostapd_advertised_ttlm(T_AccessPoint* pAP, uint16_t linkMap, uint16_t mapSwitchTime, uint32_t expectedDur, uint8_t linkMapSize) {
+    ASSERTS_NOT_NULL(pAP, SWL_RC_INVALID_PARAM, ME, "NULL AP");
+
+    T_Radio* pR = pAP->pRadio;
+    ASSERTS_NOT_NULL(pR, SWL_RC_INVALID_PARAM, ME, "NULL Radio");
+
+    char cmd[256] = {'\0'};
+    snprintf(cmd, sizeof(cmd),
+             "ADVERTISED_TTLM ieee_link_map=0x%x map_switch_time=%u expected_dur=%u link_mapping_size=%u",
+             linkMap, mapSwitchTime, expectedDur, linkMapSize);
+    bool ret = s_sendHostapdCommand(pAP, cmd, "advertised_ttlm");
+    ASSERT_TRUE(ret, SWL_RC_ERROR, ME, "%s: advertised_ttlm failed", pAP->alias);
+
+    return SWL_RC_OK;
+}

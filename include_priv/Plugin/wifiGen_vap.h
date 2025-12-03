@@ -88,6 +88,7 @@ int wifiGen_vap_wps_enable(T_AccessPoint* pAP, int enable, int set);
 int wifiGen_vap_wps_labelPin(T_AccessPoint* pAP, int set);
 int wifiGen_vap_kick_sta(T_AccessPoint* pAP, char* buf, int bufsize, int set);
 swl_rc_ne wifiGen_vap_disassoc_sta_reason(T_AccessPoint* pAP, swl_macBin_t* staMac, int reason);
+swl_rc_ne wifiGen_vap_advertised_ttlm(T_AccessPoint* pAP, uint16_t linkMap, uint16_t mapSwitchTime, uint32_t expectedDur, uint8_t linkMapSize);
 int wifiGen_vap_kick_sta_reason(T_AccessPoint* pAP, char* buf, int bufsize, int reason);
 swl_rc_ne wifiGen_vap_clean_sta(T_AccessPoint* pAP, char* buf, int bufsize);
 int wifiGen_vap_updateApStats(T_AccessPoint* vap);

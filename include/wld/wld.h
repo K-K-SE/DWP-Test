@@ -187,6 +187,10 @@
 #define HE_SPR_SRG_PARTIAL_BSSID_MAX_LEN 128
 #endif
 
+#ifndef TID_LINK_MAP_CAPABILITY_STRING_MAX_LEN
+#define TID_LINK_MAP_CAPABILITY_STRING_MAX_LEN 32
+#endif
+
 #ifndef WLD_TMP_DEBUG_DIR
 #define WLD_TMP_DEBUG_DIR "/tmp/wifiDbg"
 #endif
@@ -1285,6 +1289,7 @@ typedef struct wld_radioWiFi7Cap {
 typedef struct wld_radioCap {
     wld_radioWiFi7Cap_t apCap7;
     wld_radioWiFi7Cap_t staCap7;
+    char tidLinkMapCapability[TID_LINK_MAP_CAPABILITY_STRING_MAX_LEN];
 } wld_radioCap_t;
 
 typedef struct {
@@ -2347,6 +2352,7 @@ typedef int (APIENTRY* PFN_WVAP_PF_SYNC)(T_AccessPoint* vap, int set);
 typedef int (APIENTRY* PFN_WVAP_KICK_STA)(T_AccessPoint* vap, char* buf, int bufsize, int set);
 typedef int (APIENTRY* PFN_WVAP_KICK_STA_REASON)(T_AccessPoint* vap, char* buf, int bufsize, int reason);
 typedef swl_rc_ne (APIENTRY* PFN_WVAP_DISASSOC_STA_REASON)(T_AccessPoint* vap, swl_macBin_t* sta_mac, int reason);
+typedef swl_rc_ne (APIENTRY* PFN_WVAP_ADVERTISED_TTLM)(T_AccessPoint* vap, uint16_t linkMap, uint16_t mapSwitchTime, uint32_t expectedDur, uint8_t linkMapSize);
 
 typedef swl_rc_ne (APIENTRY* PFN_WVAP_RRM_REQUEST)(T_AccessPoint* vap, const swl_macChar_t* sta, wld_rrmReq_t*);
 typedef swl_rc_ne (APIENTRY* PFN_WVAP_CLEAN_STA)(T_AccessPoint* vap, char* buf, int bufsize);
@@ -2557,6 +2563,7 @@ typedef struct S_CWLD_FUNC_TABLE {
     PFN_WVAP_KICK_STA mfn_wvap_kick_sta;                         /**< Disconnect a connected Station from the VAP */
     PFN_WVAP_KICK_STA_REASON mfn_wvap_kick_sta_reason;           /**< Disconnect a connected Station from the VAP with reason code */
     PFN_WVAP_DISASSOC_STA_REASON mfn_wvap_disassoc_sta_reason;   /**< Disassociate a connected Station from the VAP with reason code */
+    PFN_WVAP_ADVERTISED_TTLM mfn_wvap_advertised_ttlm;
 
     /*
      * @brief FTA handler for sending BTM request (11v)
