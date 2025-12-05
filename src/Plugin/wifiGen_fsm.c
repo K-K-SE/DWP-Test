@@ -1002,8 +1002,6 @@ static bool s_doSyncState(T_Radio* pRad) {
 #define FIRST_DELAY_MS 3000
 #define RETRY_DELAY_MS 1000
 #define WPA_SUPP_MAX_ATTEMPTS 3
-static uint8_t wpaSuppStartingAttempts = 0;
-static amxp_timer_t* wpaSuppTimer = NULL;
 
 static void s_startWpaSuppTimer(amxp_timer_t* timer, void* userdata) {
     ASSERTS_NOT_NULL(timer, , ME, "NULL");
@@ -1017,14 +1015,14 @@ static void s_startWpaSuppTimer(amxp_timer_t* timer, void* userdata) {
     if(ret) {
         SAH_TRACEZ_WARNING(ME, "%s: disable hostapd", pRad->Name);
         wld_rad_hostapd_disable(pRad);
-        wpaSuppStartingAttempts = 0;
-        amxp_timer_delete(&timer);
-    } else if(wpaSuppStartingAttempts < WPA_SUPP_MAX_ATTEMPTS) {
-        SAH_TRACEZ_WARNING(ME, "%s: hostapd is not yet alive, waiting (%d/%d)..", pRad->Name, wpaSuppStartingAttempts, WPA_SUPP_MAX_ATTEMPTS);
-        wpaSuppStartingAttempts++;
+        pEP->wpaSuppStartingAttempts = 0;
+        amxp_timer_delete(&pEP->wpaSuppTimer);
+    } else if(pEP->wpaSuppStartingAttempts < WPA_SUPP_MAX_ATTEMPTS) {
+        SAH_TRACEZ_WARNING(ME, "%s: hostapd is not yet alive, waiting (%d/%d)..", pRad->Name, pEP->wpaSuppStartingAttempts, WPA_SUPP_MAX_ATTEMPTS);
+        pEP->wpaSuppStartingAttempts++;
     } else {
-        wpaSuppStartingAttempts = 0;
-        amxp_timer_delete(&timer);
+        pEP->wpaSuppStartingAttempts = 0;
+        amxp_timer_delete(&pEP->wpaSuppTimer);
         SAH_TRACEZ_ERROR(ME, "%s: Fail to disable hostapd", pRad->Name);
     }
 }
@@ -1038,10 +1036,10 @@ static bool s_doEnableEp(T_EndPoint* pEP, T_Radio* pRad) {
     // check if there is a running hostapd in order to disable it in order allow to wpa_supplicant to connect.
     // Otherwise, wpa_supplicant will fail to connect
     if(wld_endpoint_isReady(pEP) && wifiGen_hapd_isRunning(pRad)) {
-        wpaSuppStartingAttempts = 0;
-        amxp_timer_new(&wpaSuppTimer, s_startWpaSuppTimer, pEP);
-        amxp_timer_set_interval(wpaSuppTimer, RETRY_DELAY_MS);
-        amxp_timer_start(wpaSuppTimer, FIRST_DELAY_MS);
+        pEP->wpaSuppStartingAttempts = 0;
+        amxp_timer_new(&pEP->wpaSuppTimer, s_startWpaSuppTimer, pEP);
+        amxp_timer_set_interval(pEP->wpaSuppTimer, RETRY_DELAY_MS);
+        amxp_timer_start(pEP->wpaSuppTimer, FIRST_DELAY_MS);
     }
     return true;
 }
