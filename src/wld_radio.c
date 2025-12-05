@@ -3654,6 +3654,7 @@ bool wld_rad_hasLinkIfName(T_Radio* pRad, const char* ifName) {
  */
 bool wld_rad_isMloCapable(T_Radio* pRad) {
     ASSERTS_NOT_NULL(pRad, false, ME, "NULL");
+    ASSERTS_TRUE(pRad->nrPossibleChannels > 0, false, ME, "%s: No possible channels", pRad->Name);
     return (SWL_BIT_IS_SET(pRad->supportedStandards, SWL_RADSTD_BE) &&
             (pRad->pFA->mfn_misc_has_support(pRad, NULL, "MLO", 0) == true));
 }

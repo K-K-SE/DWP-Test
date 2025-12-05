@@ -251,6 +251,8 @@ static swl_chanspec_t s_getCfgTgtChspec(T_Radio* pRad) {
  */
 void wld_hostapd_cfgFile_setRadioConfig(T_Radio* pRad, swl_mapChar_t* radConfigMap) {
     ASSERTS_NOT_NULL(radConfigMap, , ME, "NULL");
+    ASSERTS_NOT_NULL(pRad, , ME, "NULL");
+    ASSERTW_TRUE(pRad->nrPossibleChannels > 0, , ME, "%s: rad has no possible channels", pRad->Name);
     swl_mapChar_add(radConfigMap, "driver", "nl80211");
     if(wld_rad_is_24ghz(pRad)) {
         swl_mapChar_add(radConfigMap, "hw_mode", SWL_BIT_IS_ONLY_SET(pRad->operatingStandards, SWL_RADSTD_B) ? "b" : "g");
