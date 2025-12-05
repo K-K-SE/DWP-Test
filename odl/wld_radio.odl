@@ -1376,6 +1376,94 @@ define probelist_t{
 		 */
 		%read-only string SupportedHeMcsNssSet;
 
+		/**
+		 * Radio 802.11be EHT(Extremely High Throughput) physical capabilities, raw values, in base64 as per the Tr181 Spec.
+		 * See standard section "9.4.2.322.3 EHT PHY Capabilities Information field" for bits details.
+		*/
+		%read-only string EhtPhyCapabilities;
+
+                /**
+                 * Radio 802.11be EHT(Extremely High Throughput) physical capabilities. List of strings  with these
+		 * possible values:
+		 * * RESERVED
+                 * * 320MHZ
+                 * * 242TONE_RU_20MHZ
+                 * * NDP_4XEHT_LTF
+                 * * PARTIAL_BW_ULMUMIMO
+                 * * SU_BEAMFORMER
+                 * * SU_BEAMFORMEE
+                 * * BEAMFORMEE_SS_80MHZ
+                 * * BEAMFORMEE_SS_160MHZ
+                 * * BEAMFORMEE_SS_320MHZ
+                 * * NB_SOUNDING_80MHZ
+                 * * NB_SOUNDING_160MHZ
+                 * * NB_SOUNDING_320MHZ
+                 * * NG16_SU_FEEDBACK
+                 * * NG16_MU_FEEDBACK
+                 * * CBK_SU_FEEDBACK
+                 * * CBK_MU_FEEDBACK
+                 * * TGD_SU_BEAMFORMING_FEEDBACK
+                 * * TGD_MU_BEAMFORMING_PARTIAL_BW
+                 * * TGD_CQI_FEEDBACK
+                 * * PARTIAL_BW_DLMUMIMO
+                 * * PSR_SR_SUPPORT
+                 * * PBF_SUPPORT
+                 * * MUPPDU_4XEHT_LTF
+                 * * MAX_NC
+                 * * NTGD_CQI_FEEDBACK
+                 * * TX_1024_4096_QAM_242TONE_RU
+                 * * RX_1024_4096_QAM_242TONE_RU
+                 * * PPE_THRESHOLDS
+                 * * COMMON_NOMINAL_PACKET_PADDING
+                 * * MAX_SUPPORTED_EHT_LTFS
+                 * * EHT_MCS15_MRU
+                 * * EHTDUP_MCS14_6GHZ
+                 * * 20MHZ_STA_NDP_WIDER_BW
+                 * * NON_OFDMA_ULMIMO_80MHZ
+                 * * NON_OFDMA_ULMIMO_160MHZ
+                 * * NON_OFDMA_ULMIMO_320MHZ
+                 * * MU_BEAMFORMER_80MHZ
+                 * * MU_BEAMFORMER_160MHZ
+                 * * MU_BEAMFORMER_320MHZ
+                 * * TB_SFR_LIMIT
+                 * * RX_1024QAM_WIDER_BW
+                 * * RX_4096QAM_WIDER_BW
+                 * * 20MHZ_ONLY_LIMITED
+                 * * 20MHZ_ONLY_TGD_MU_BEAMFORMING
+                 * * 20MHZ_ONLY_MRU
+		*/
+		%read-only string EhtPhyCapabilitiesStr;
+
+                /**
+                 * Radio 802.11be EHT(Extremely High Throughput) Operation IE, raw values, in base64 as per the Tr181 Spec.
+                 */
+		%read-only string CurrentEhtOperatingIE;
+
+                /**
+                 * Returns a htable containing EHT Operations parameters
+                 * @return htable including:
+                 * EHT Operation Information Present : set to 1 if the EHT Operation Information field is present and set to 0 otherwise
+                 * Disabled Subchannel Bitmap Present : set to 1 if the Disabled Subchannel Bitmap subfield is present and set to 0 otherwise
+                 * Control Channel Width : Defines the EHT BSS bandwidth
+                 * CCFS0 : Channel center frequency for a 20, 40, 80 MHz EHT BSS
+                 * CCFS1 : Channel center frequency for a 160 or 320 MHz EHT BSS
+                 * Disabled Subchannel Bitmap : 16-bit bitmap of disabled subchannels
+                 * Basic EHT-MCS And Nss Set : indicates the EHT-MCSs for each number of spatial streams
+                 * Example : WiFi.Radio.2.getEHTOperations() returned
+                 * [
+                 *    {
+                 *        Basic EHT-MCS And Nss Set = 1145324612,
+                 *        CCFS0 = 42,
+                 *        CCFS1 = 0,
+                 *        Control Channel Width = 2,
+                 *        Disabled Subchannel Bitmap = 8,
+                 *        Disabled Subchannel Bitmap Present = 1,
+                 *        EHT Operation Information Present = 1
+                 *    }
+                 * ]
+                 */
+		htable getEHTOperations();
+
 		/** <p> Indicates if Reduced Interframe Space is enabled.</p>
 		 * Default = keep the current mode
 		 * Auto = let the driver to manage the RIFS
