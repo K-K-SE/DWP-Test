@@ -70,6 +70,7 @@
 #include "wld/wld_rad_hostapd_api.h"
 #include "wld/wld_wpaCtrl_api.h"
 #include "wld/wld_wpaCtrl_events.h"
+#include "wld/wld_wpaCtrlGSock.h"
 #include "wld/wld_hostapd_ap_api.h"
 #include "wifiGen_hapd.h"
 #include "wifiGen_events.h"
@@ -177,9 +178,10 @@ T_AccessPoint* wifiGen_hapd_fetchSockApLink(T_AccessPoint* pAPMld, const char* s
 }
 
 bool wifiGen_hapd_isStartable(T_Radio* pRad) {
-    ASSERT_NOT_NULL(pRad, false, ME, "NULL");
+    ASSERTS_NOT_NULL(pRad, false, ME, "NULL");
     ASSERT_NOT_NULL(pRad->hostapd, false, ME, "NULL");
-    return (pRad->enable && wld_rad_hasEnabledVap(pRad));
+    bool radEnaDm = amxd_object_get_bool(pRad->pBus, "Enable", NULL);
+    return (radEnaDm && wld_rad_hasEnabledVap(pRad));
 }
 
 bool wifiGen_hapd_isStarted(T_Radio* pRad) {
@@ -200,7 +202,17 @@ static void s_restoreMainAp(T_AccessPoint* pMainAP) {
     }
 }
 
-static void s_restoreMainIfaceAndCleanBSSs(T_Radio* pRad, bool clean) {
+/**
+ * @brief prepare hostapd interface before startup, adding/updating conf
+ * this allows to pre-create main netdev interface,
+ * and optionnally remove passive BSS's netdev iface (shall be created by hostapd)
+ *
+ * @param pRad pointer to radio context
+ * @param clean bool optional flag indication whether to clear passive BSS's netdev iface
+ *
+ * @return void
+ */
+void wifiGen_hapd_prepareIfaces(T_Radio* pRad, bool clean) {
     ASSERT_NOT_NULL(pRad, , ME, "NULL");
     ASSERT_NOT_NULL(pRad->hostapd, , ME, "NULL");
     SWL_CALL(pRad->hostapd->handlers.writeCfgCb, pRad->hostapd, pRad);
@@ -225,7 +237,7 @@ static void s_restoreMainIfaceAndCleanBSSs(T_Radio* pRad, bool clean) {
                 continue;
             }
         }
-        if(doClean && !wld_vap_isDummyVap(pAP) && (pAP->index > 0)) {
+        if(doClean && !wld_vap_isDummyVap(pAP) && (pAP->index > 0) && (!swl_str_matches(pAP->alias, pRad->Name))) {
             SAH_TRACEZ_WARNING(ME, "%s: delete unused vap iface %s", pRad->Name, pAP->alias);
             pRad->pFA->mfn_wrad_delvapif(pRad, pAP->alias);
         }
@@ -233,7 +245,7 @@ static void s_restoreMainIfaceAndCleanBSSs(T_Radio* pRad, bool clean) {
 }
 
 void wifiGen_hapd_restoreMainIface(T_Radio* pRad) {
-    return s_restoreMainIfaceAndCleanBSSs(pRad, false);
+    wifiGen_hapd_prepareIfaces(pRad, false);
 }
 
 void wifiGen_hapd_deauthKnownStations(T_Radio* pRad, bool noAck) {
@@ -259,7 +271,6 @@ static const char* s_getMainIface(T_Radio* pRad) {
 static void s_restartHapdCb(wld_secDmn_t* pSecDmn, void* userdata) {
     T_Radio* pRad = (T_Radio*) userdata;
     ASSERT_NOT_NULL(pRad, , ME, "NULL");
-    wifiGen_hapd_restoreMainIface(pRad);
     const char* mainIface = s_getMainIface(pRad);
     ASSERTW_TRUE(wifiGen_hapd_isStartable(pRad), , ME, "%s: hostapd iface %s is not startable", pRad->Name, mainIface);
     ASSERTW_FALSE(wifiGen_hapd_isRunning(pRad), , ME, "%s: hostapd running", mainIface);
@@ -298,9 +309,15 @@ static void s_onStopHapdCb(wld_secDmn_t* pSecDmn, void* userdata) {
 static void s_onStartHapdCb(wld_secDmn_t* pSecDmn _UNUSED, void* userdata) {
     T_Radio* pRad = (T_Radio*) userdata;
     ASSERT_NOT_NULL(pRad, , ME, "NULL");
+    ASSERT_NOT_NULL(pRad->hostapd, , ME, "NULL");
     const char* mainIface = s_getMainIface(pRad);
     SAH_TRACEZ_WARNING(ME, "%s: hostapd started", mainIface);
-    wld_wpaCtrlMngr_connect(wld_secDmn_getWpaCtrlMgr(pRad->hostapd));
+    wld_wpaCtrlMngr_t* pMgr = wld_secDmn_getWpaCtrlMgr(pRad->hostapd);
+    if(!wifiGen_hapd_isStartable(pRad)) {
+        wld_wpaCtrlMngr_disconnect(pMgr);
+    } else if(wld_wpaCtrlMngr_connect(pMgr)) {
+        wld_wpaCtrlGSock_connect(pRad->hostapd->glSk);
+    }
 }
 
 static char* s_getHapdArgsCb(wld_secDmn_t* pSecDmn, void* userdata _UNUSED) {
@@ -309,6 +326,10 @@ static char* s_getHapdArgsCb(wld_secDmn_t* pSecDmn, void* userdata _UNUSED) {
     char startArgs[256] = {0};
     //set default start args
     swl_str_copy(startArgs, sizeof(startArgs), HOSTAPD_ARGS_FORMAT);
+    const char* gSockPath = wld_wpaCtrlGSock_getGIfacePath(pSecDmn->glSk);
+    if(!swl_str_isEmpty(gSockPath)) {
+        swl_strlst_catFormat(startArgs, sizeof(startArgs), " ", "-g %s", gSockPath);
+    }
     if(!swl_str_isEmpty(pSecDmn->cfgFile)) {
         swl_strlst_cat(startArgs, sizeof(startArgs), " ", pSecDmn->cfgFile);
     }
@@ -329,7 +350,6 @@ static bool s_stopHapdCb(wld_secDmn_t* pSecDmn, void* userdata _UNUSED) {
 
     wld_scan_stop(pRad);
     wifiGen_hapd_deauthKnownStations(pRad, true);
-    wld_wpaCtrlMngr_disconnect(pMgr);
     T_AccessPoint* pAP = NULL;
     wld_rad_forEachAp(pAP, pRad) {
         if(pAP->pSSID) {
@@ -337,11 +357,11 @@ static bool s_stopHapdCb(wld_secDmn_t* pSecDmn, void* userdata _UNUSED) {
         }
     }
     if(!swl_str_isEmpty(sockName)) {
+        wld_wpaCtrlInterface_t* pIface = wld_wpaCtrlGSock_getGIface(pSecDmn->glSk);
         SAH_TRACEZ_WARNING(ME, "terminating hostapd over %s", wld_wpaCtrlInterface_getName(pIface));
-        char reply[128] = {0};
-        swl_rc_ne rc = wld_wpaCtrl_queryToSockExt(HOSTAPD_CTRL_IFACE_DIR, sockName, "TERMINATE", reply, sizeof(reply), 0);
-        ret = (swl_rc_isOk(rc) && ((rc == SWL_RC_CONTINUE) || swl_str_matches(reply, "OK")));
+        ret = wld_wpaCtrl_sendCmd(pIface, "TERMINATE");
     }
+    wld_wpaCtrlMngr_disconnect(pMgr);
     return ret;
 }
 
@@ -365,6 +385,8 @@ void wifiGen_hapd_initDynCfgParamSupp(T_Radio* pRad) {
     if(wld_secDmn_detectCfgParamsSupp(pRad->hostapd, mrsnoParams, nMrsnoParams, "rsn_override_") > 0) {
         wld_rad_addSuppDrvCap(pRad, wld_rad_getFreqBand(pRad), "MRSNO");
     }
+
+    wld_secDmn_detectCfgParamsSupp(pRad->hostapd, (const char* []) {"mld_addr"}, 1, NULL);
 }
 
 swl_rc_ne wifiGen_hapd_init(T_Radio* pRad) {
@@ -409,7 +431,15 @@ void wifiGen_hapd_enableVapWpaCtrlIface(T_AccessPoint* pAP) {
     wld_wpaCtrlInterface_setEnable(pAP->wpaCtrlInterface, ena);
 }
 
-static void s_enableWpaCtrlIfaces(T_Radio* pRad) {
+/**
+ * @brief mark as enabled all required radio AP's wpactrl interfaces
+ * (so that wpactrl mngr will check their establishment)
+ *
+ * @param pRad pointer to radio context
+ *
+ * @return void
+ */
+void wifiGen_hapd_enableWpaCtrlIfaces(T_Radio* pRad) {
     T_AccessPoint* pAP = NULL;
     wld_rad_forEachAp(pAP, pRad) {
         wifiGen_hapd_enableVapWpaCtrlIface(pAP);
@@ -419,9 +449,7 @@ static void s_enableWpaCtrlIfaces(T_Radio* pRad) {
 swl_rc_ne wifiGen_hapd_startDaemon(T_Radio* pRad) {
     ASSERT_NOT_NULL(pRad, SWL_RC_INVALID_PARAM, ME, "NULL");
     SAH_TRACEZ_WARNING(ME, "%s: Start hostapd", pRad->Name);
-    //restore main iface if removed by hostapd
-    s_restoreMainIfaceAndCleanBSSs(pRad, false);
-    s_enableWpaCtrlIfaces(pRad);
+    wifiGen_hapd_enableWpaCtrlIfaces(pRad);
     return wld_secDmn_start(pRad->hostapd);
 }
 
@@ -570,9 +598,21 @@ uint32_t wifiGen_hapd_countGrpMembers(T_Radio* pRad) {
     return 1;
 }
 
+/**
+ * @brief return valid radio context registered as secDmn userdata
+ * (or security dameon group member)
+ *
+ * @param pGmb pointer to security daemon context
+ *
+ * @return pointer to valid radio context used by the security daemon
+ *                 null otherwise
+ */
+static T_Radio* s_getGrpMemberRadObj(wld_secDmn_t* pGmb) {
+    return (pGmb && debugIsRadPointer(pGmb->userData)) ? (T_Radio*) pGmb->userData : NULL;
+}
 static uint32_t s_getGrpMemberRadObjIdx(const void* e) {
     wld_secDmn_t* pGmb = e ? *((wld_secDmn_t**) e) : NULL;
-    T_Radio* pR = (pGmb && debugIsRadPointer(pGmb->userData)) ? (T_Radio*) pGmb->userData : NULL;
+    T_Radio* pR = s_getGrpMemberRadObj(pGmb);
     return (pR ? amxd_object_get_index(pR->pBus) : 0);
 }
 static int s_grpMemberRadObjIdxCmp(const void* e1, const void* e2) {
@@ -602,8 +642,16 @@ static char* s_getGlobHapdArgsCb(wld_secDmnGrp_t* pSecDmnGrp, void* userData _UN
      * following the datamodel order, which is also the fsm order
      */
     qsort(grpMembers, nGrpMembers, sizeof(wld_secDmn_t*), s_grpMemberRadObjIdxCmp);
+    const char* gSockPath = wld_wpaCtrlGSock_getGIfacePath(wld_secDmnGrp_getGlSk(pSecDmnGrp));
+    if(!swl_str_isEmpty(gSockPath)) {
+        swl_strlst_catFormat(startArgs, sizeof(startArgs), " ", "-g %s", gSockPath);
+    }
     for(uint32_t i = 0; i < nGrpMembers; i++) {
-        //concat all radio ifaces conf files
+        T_Radio* pR = s_getGrpMemberRadObj(grpMembers[i]);
+        if(!pR || !wifiGen_hapd_isStartable(pR)) {
+            continue;
+        }
+        //concat all startable radio ifaces conf files
         swl_strlst_cat(startArgs, sizeof(startArgs), " ", grpMembers[i]->cfgFile);
     }
     swl_str_copyMalloc(&args, startArgs);
@@ -614,8 +662,7 @@ static bool s_isHapdIfaceStartable(wld_secDmnGrp_t* pSecDmnGrp _UNUSED, void* us
     ASSERT_NOT_NULL(pSecDmn, false, ME, "NULL");
     T_Radio* pRad = (T_Radio*) pSecDmn->userData;
     ASSERT_TRUE(debugIsRadPointer(pRad), false, ME, "INVALID");
-    s_enableWpaCtrlIfaces(pRad);
-    wifiGen_hapd_restoreMainIface(pRad);
+    wifiGen_hapd_enableWpaCtrlIfaces(pRad);
     return wifiGen_hapd_isStartable(pRad);
 }
 
@@ -636,7 +683,7 @@ static bool s_hasHapdSchedRestart(wld_secDmnGrp_t* pSecDmnGrp _UNUSED, void* use
     T_Radio* pRad = (T_Radio*) pSecDmn->userData;
     ASSERT_TRUE(debugIsRadPointer(pRad), false, ME, "INVALID");
     ASSERTI_TRUE(wld_secDmn_isRunning(pSecDmn), false, ME, "%s: secDmn not running", pRad->Name);
-    return s_hasRtmSchedState(pRad, GEN_FSM_START_HOSTAPD);
+    return s_hasRtmSchedState(pRad, GEN_FSM_START_HOSTAPD) || s_hasRtmSchedState(pRad, GEN_FSM_MOD_HOSTAPD);
 }
 
 static wld_secDmnGrp_EvtHandlers_t sGHapdEvtCbs = {
@@ -665,10 +712,56 @@ static swl_rc_ne s_initGlobalHapdGrp(vendor_t* pVdr, bool forceGlob) {
     return rc;
 }
 
-swl_rc_ne wifiGen_hapd_setGlobDmnSettings(vendor_t* pVdr, wld_dmnMgt_dmnExecSettings_t* pCfg) {
+/**
+ * @brief schedule restarting hostapd instance used by the radio context
+ *
+ * @param pRad pointer to radio context
+ *
+ * @return void
+ */
+void wifiGen_hapd_restartDaemon(T_Radio* pRad) {
+    ASSERT_NOT_NULL(pRad, , ME, "NULL");
+    SAH_TRACEZ_INFO(ME, "restart %s", pRad->Name);
+    if(wld_secDmn_isRunning(pRad->hostapd)) {
+        wld_secDmn_restart(pRad->hostapd);
+    } else if(wifiGen_hapd_isStartable(pRad)) {
+        setBitLongArray(pRad->fsmRad.FSM_BitActionArray, FSM_BW, GEN_FSM_START_HOSTAPD);
+        setBitLongArray(pRad->fsmRad.FSM_BitActionArray, FSM_BW, GEN_FSM_MOD_AP);
+        wld_rad_doCommitIfUnblocked(pRad);
+    }
+}
+
+/**
+ * @brief schedule restarting hostapd instances used by all the radio
+ * registered by a specific vendor
+ *
+ * @param pVdr pointer to vendor context
+ *
+ * @return void
+ */
+void wifiGen_hapd_restartAllDaemons(vendor_t* pVdr) {
+    T_Radio* pRad;
+    wld_for_eachRad(pRad) {
+        if((pRad == NULL) || (pRad->vendor != pVdr)) {
+            continue;
+        }
+        wifiGen_hapd_restartDaemon(pRad);
+    }
+}
+
+/**
+ * @brief handle the change of UseGlobalInstance field, switching from single or multiple instance
+ *
+ * @param pVdr pointer to vendor context
+ * @param pCfg pointer to daemon execution settings
+ *
+ * @return true when a restart is needed to apply change
+ */
+static bool s_handleUseGlobalInstance(vendor_t* pVdr, wld_dmnMgt_dmnExecSettings_t* pCfg) {
     ASSERT_NOT_NULL(pVdr, SWL_RC_INVALID_PARAM, ME, "NULL");
     wld_dmnMgt_dmnExecInfo_t* gHapd = pVdr->globalHostapd;
     ASSERT_NOT_NULL(gHapd, SWL_RC_INVALID_PARAM, ME, "No glob hapd ctx");
+    bool restartNeeded = false;
     bool forceGlob = (pCfg->useGlobalInstance == SWL_TRL_TRUE);
     s_initGlobalHapdGrp(pVdr, forceGlob);
     if(!forceGlob) {
@@ -692,10 +785,29 @@ swl_rc_ne wifiGen_hapd_setGlobDmnSettings(vendor_t* pVdr, wld_dmnMgt_dmnExecSett
                     SAH_TRACEZ_INFO(ME, "add member %s to gHapd %s", pRad->Name, pVdr->name);
                     wld_secDmn_addToGrp(pRad->hostapd, gHapd->pGlobalDmnGrp, pRad->Name);
                 }
-                setBitLongArray(pRad->fsmRad.FSM_BitActionArray, FSM_BW, GEN_FSM_START_HOSTAPD);
-                wld_rad_doCommitIfUnblocked(pRad);
+                SAH_TRACEZ_INFO(ME, "restart needed %s gHapd %s", pRad->Name, pVdr->name);
+                restartNeeded = true;
             }
         }
+    }
+    return restartNeeded;
+}
+
+/**
+ * @brief handle the conf changes of daemon execution settings, switching from single or multiple instance
+ *
+ * @param pVdr pointer to vendor context
+ * @param pCfg pointer to daemon exection settings
+ *
+ * @return SWL_RC_OK on success, error code otherwise
+ */
+swl_rc_ne wifiGen_hapd_setGlobDmnSettings(vendor_t* pVdr, wld_dmnMgt_dmnExecSettings_t* pCfg) {
+    ASSERT_NOT_NULL(pVdr, SWL_RC_INVALID_PARAM, ME, "NULL");
+    ASSERT_NOT_NULL(pCfg, SWL_RC_INVALID_PARAM, ME, "NULL");
+
+    bool restartNeeded = s_handleUseGlobalInstance(pVdr, pCfg);
+    if(restartNeeded) {
+        wifiGen_hapd_restartAllDaemons(pVdr);
     }
     return SWL_RC_OK;
 }

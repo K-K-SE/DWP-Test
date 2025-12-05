@@ -75,14 +75,16 @@ typedef void (* wld_secDmn_onStartHandler)(wld_secDmn_t* pSecDmn, void* userdata
 typedef char* (* wld_secDmn_getArgsHandler)(wld_secDmn_t* pSecDmn, void* userdata);
 typedef bool (* wld_secDmn_stopHandler)(wld_secDmn_t* pSecDmn, void* userdata);
 typedef void (* wld_secDmn_writeCfgHandler)(wld_secDmn_t* pSecDmn, void* userdata);
+typedef void (* wld_secDmn_preStartHandler)(wld_secDmn_t* pSecDmn, void* userdata);
 
 typedef struct {
-    wld_secDmn_restartHandler restartCb;   // optional handler to manage security daemon restarting
-    wld_secDmn_onStopHandler stopCb;       // optional handler to get notification for security daemon process end
-    wld_secDmn_onStartHandler startCb;     // optional handler post-startup
-    wld_secDmn_getArgsHandler getArgs;     // optional handler to provide security daemon arguments on startup
-    wld_secDmn_stopHandler stop;           // optional handler to terminate security daemon
-    wld_secDmn_writeCfgHandler writeCfgCb; // optional handler to write the config file of the security daemon
+    wld_secDmn_restartHandler restartCb;     // optional handler to manage security daemon restarting
+    wld_secDmn_onStopHandler stopCb;         // optional handler to get notification for security daemon process end
+    wld_secDmn_onStartHandler startCb;       // optional handler post-startup
+    wld_secDmn_getArgsHandler getArgs;       // optional handler to provide security daemon arguments on startup
+    wld_secDmn_stopHandler stop;             // optional handler to terminate security daemon
+    wld_secDmn_writeCfgHandler writeCfgCb;   // optional handler to write the config file of the security daemon
+    wld_secDmn_preStartHandler preStartCb;   // optional handler pre-startup
 } wld_secDmnEvtHandlers;
 
 struct wld_secDmn {
@@ -94,11 +96,13 @@ struct wld_secDmn {
     void* userData;                 /* optional user data available in restart handler. */
     swl_mapCharInt32_t cfgParamSup; /* list of dynamically checked config parameters support */
     swl_mapCharInt32_t cmdSup;      /* list of dynamically checked command support */
+    wld_wpaCtrlGSock_t* glSk;       /* global socket context: pointing to either self gSock or group gSock */
 
     /* private: self//group process management */
     wld_process_t* selfDmnProcess;  /* self daemon process context. */
     wld_secDmnGrp_t* secDmnGroup;   /* grouped (/global) secDmn using one daemon process for multiple wpaCtrl mngrs */
     bool needRestart;               /* flag indicating whether dmn process need a forced restart */
+    wld_wpaCtrlGSock_t* selfGlSk;   /* self global socket context. */
 };
 
 swl_rc_ne wld_secDmn_init(wld_secDmn_t** ppSecDmn, char* cmd, char* startArgs, char* cfgFile, char* ctrlIfaceDir);
@@ -117,9 +121,13 @@ bool wld_secDmn_isRunning(wld_secDmn_t* pSecDmn);
 bool wld_secDmn_isEnabled(wld_secDmn_t* pSecDmn);
 bool wld_secDmn_isAlive(wld_secDmn_t* pSecDmn);
 bool wld_secDmn_hasAvailableCtrlIface(wld_secDmn_t* pSecDmn);
+bool wld_secDmn_hasGlobalCtrlIface(wld_secDmn_t* pSecDmn);
+bool wld_secDmn_hasReadyGlobalCtrlIface(wld_secDmn_t* pSecDmn);
+wld_wpaCtrlInterface_t* wld_secDmn_getGlobalCtrlIface(wld_secDmn_t* pSecDmn);
 wld_wpaCtrlMngr_t* wld_secDmn_getWpaCtrlMgr(wld_secDmn_t* pSecDmn);
 bool wld_secDmn_setCfgParamSupp(wld_secDmn_t* pSecDmn, const char* param, swl_trl_e supp);
 swl_trl_e wld_secDmn_getCfgParamSupp(wld_secDmn_t* pSecDmn, const char* param);
+uint32_t wld_secDmn_getCfgParamsListBySuppVal(wld_secDmn_t* pSecDmn, char* outBuf, size_t outBufSize, swl_trl_e supp);
 uint32_t wld_secDmn_countCfgParamSuppAll(wld_secDmn_t* pSecDmn);
 uint32_t wld_secDmn_countCfgParamSuppChecked(wld_secDmn_t* pSecDmn);
 uint32_t wld_secDmn_countCfgParamSuppByVal(wld_secDmn_t* pSecDmn, swl_trl_e supp);
@@ -127,6 +135,8 @@ int32_t wld_secDmn_detectCfgParamsSupp(wld_secDmn_t* pSecDmn, const char* cfgPar
 const char* wld_secDmn_getCtrlIfaceDirPath(wld_secDmn_t* pSecDmn);
 bool wld_secDmn_setCmdSupp(wld_secDmn_t* pSecDmn, const char* cmd, swl_trl_e supp);
 swl_trl_e wld_secDmn_getCmdSupp(wld_secDmn_t* pSecDmn, const char* cmd);
+bool wld_secDmn_learnCmdSuppFromHelpMsg(const char* cliCmd, const char* args, const char* option, swl_trl_e* pSupp);
+bool wld_secDmn_deduceCmdSuppFromExecRc(swl_rc_ne rc, swl_trl_e* pSupp);
 
 #define CALL_SECDMN_MGR_EXT(pSecDmn, fName, ifName, ...) \
     if(pSecDmn != NULL) { \

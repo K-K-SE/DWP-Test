@@ -65,5 +65,6 @@
 
 typedef struct wld_wpaCtrlInterface wld_wpaCtrlInterface_t;
 typedef struct wld_wpaCtrlMngr wld_wpaCtrlMngr_t;
+typedef struct wld_wpaCtrlGSock wld_wpaCtrlGSock_t;
 
 #endif /* __WLD_WPA_CTRL_TYPES_H__ */

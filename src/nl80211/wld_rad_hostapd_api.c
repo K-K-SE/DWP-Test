@@ -67,6 +67,7 @@
 #include "wld_rad_hostapd_api.h"
 #include "wld_hostapd_ap_api.h"
 #include "wld_hostapd_cfgFile.h"
+#include "wld_hostapd_cfgManager_priv.h"
 #include "swl/map/swl_mapCharFmt.h"
 
 #define ME "hapdRad"
@@ -286,55 +287,50 @@ swl_rc_ne wld_rad_hostapd_reconfigure(T_Radio* pR) {
     ASSERT_NOT_NULL(pSecDmn, SWL_RC_INVALID_STATE, ME, "NULL");
     wld_wpaCtrlInterface_t* pIface = wld_wpaCtrlMngr_getDefaultInterface(pMgr);
     ASSERT_NOT_NULL(pIface, SWL_RC_INVALID_STATE, ME, "%s: hostapd has no wpactrl iface available", pR->Name);
-    swl_rc_ne rc = SWL_RC_INVALID_STATE;
-
-    /*
-     * learning support of UPDATE cmd
-     */
-    swl_trl_e trl = wld_secDmn_getCmdSupp(pSecDmn, "UPDATE");
-    if(trl != SWL_TRL_FALSE) {
-        rc = wld_wpaCtrl_sendCmdFmtCheckResponse(pIface, "OK", "UPDATE ");
-        //the call may timeout while being applied, but that only happens on success
-        if(rc == SWL_RC_NOT_AVAILABLE) {
-            rc = SWL_RC_OK;
-        }
-        if((trl == SWL_TRL_UNKNOWN) && (rc >= SWL_RC_ERROR)) {
-            trl = (rc == SWL_RC_OK);
-            wld_secDmn_setCmdSupp(pSecDmn, "UPDATE", trl);
-        }
-        if(trl == SWL_TRL_TRUE) {
-            return rc;
-        }
-    }
+    swl_rc_ne rc = SWL_RC_NOT_IMPLEMENTED;
 
     /*
      * learning support of RELOAD_CONFIG cmd
      */
-    rc = SWL_RC_INVALID_PARAM;
-    trl = wld_secDmn_getCmdSupp(pSecDmn, "RELOAD_CONFIG");
-    if(trl != SWL_TRL_UNKNOWN) {
-        if(trl == SWL_TRL_TRUE) {
-            rc = wld_wpaCtrl_sendCmdFmtCheckResponse(pIface, "OK", "RELOAD_CONFIG");
-            if(rc == SWL_RC_NOT_AVAILABLE) {
-                rc = SWL_RC_OK;
-            }
+    swl_trl_e trl = wld_secDmn_getCmdSupp(pSecDmn, "RELOAD_CONFIG");
+    if(trl == SWL_TRL_UNKNOWN) {
+        /*
+         * Before hostapd 2.11 (rev 0102c5c6067f15af4fa2ee0ca5bc0ed70b62ffc1):
+         * hostapd was using prefix matching for ENABLE/RELOAD/DISABLE
+         * which is confusing about RELOAD_CONFIG support
+         * temporary workaround: using cmd line to detect support
+         */
+        if(wld_secDmn_learnCmdSuppFromHelpMsg("hostapd_cli", "-h", "reload_config", &trl)) {
+            wld_secDmn_setCmdSupp(pSecDmn, "RELOAD_CONFIG", trl);
         }
-        return rc;
+    }
+    if(trl != SWL_TRL_FALSE) {
+        rc = wld_wpaCtrl_sendCmdFmtCheckResponseExt(pIface, 100, "OK", "RELOAD_CONFIG");
+        //the call may timeout while being applied, but that only happens on success
+        if(rc == SWL_RC_NOT_AVAILABLE) {
+            rc = SWL_RC_OK;
+        }
+        if(wld_secDmn_deduceCmdSuppFromExecRc(rc, &trl)) {
+            wld_secDmn_setCmdSupp(pSecDmn, "RELOAD_CONFIG", trl);
+        }
     }
 
     /*
-     * Before hostapd 2.11 (rev 0102c5c6067f15af4fa2ee0ca5bc0ed70b62ffc1):
-     * hostapd was using prefix matching for ENABLE/RELOAD/DISABLE
-     * which is confusing about RELOAD_CONFIG support
-     * temporary workaround: using cmd line to detect support
+     * learning support of UPDATE cmd (ONLY when needed as alternative cmd)
      */
-    char buffer[128] = {0};
-    SWL_EXEC_BUF(buffer, sizeof(buffer), "hostapd_cli", "-i %s reload_config", wld_wpaCtrlInterface_getName(pIface));
-    if(!swl_str_isEmpty(buffer)) {
-        char* p = strrchr(buffer, '\n');
-        W_SWL_SETPTR(p, 0);
-        rc = swl_str_matches(buffer, "OK") ? SWL_RC_OK : SWL_RC_ERROR;
-        wld_secDmn_setCmdSupp(pSecDmn, "RELOAD_CONFIG", (rc == SWL_RC_OK));
+    if(trl == SWL_TRL_FALSE) {
+        trl = wld_secDmn_getCmdSupp(pSecDmn, "UPDATE");
+        if(trl == SWL_TRL_FALSE) {
+            return rc;
+        }
+        rc = wld_wpaCtrl_sendCmdFmtCheckResponseExt(pIface, 100, "OK", "UPDATE ");
+        //the call may timeout while being applied, but that only happens on success
+        if(rc == SWL_RC_NOT_AVAILABLE) {
+            rc = SWL_RC_OK;
+        }
+        if(wld_secDmn_deduceCmdSuppFromExecRc(rc, &trl)) {
+            wld_secDmn_setCmdSupp(pSecDmn, "UPDATE", trl);
+        }
     }
 
     return rc;
@@ -470,22 +466,141 @@ swl_rc_ne wld_rad_hostapd_disable(T_Radio* pR) {
     return SWL_RC_OK;
 }
 
+/**
+ * @brief add entire radio and vaps config to hostapd
+ * (this will do radio setting, and create secondary BSSs netdev ifaces)
+ *
+ * @param pR radio context
+ *
+ * @return SWL_RC_OK when the the adding cmd is accepted.
+ *         SWL_RC_CONTINUE when the command is accepted but still being processed by hostapd
+           (taking more than 1sec)
+ * Otherwise error code.
+ */
+swl_rc_ne wld_rad_hostapd_addConf(T_Radio* pR) {
+    ASSERT_NOT_NULL(pR, SWL_RC_INVALID_PARAM, ME, "NULL");
+    wld_wpaCtrlInterface_t* pgIface = wld_secDmn_getGlobalCtrlIface(pR->hostapd);
+    ASSERT_NOT_NULL(pgIface, SWL_RC_ERROR, ME, "%s: hostapd has no global iface ready", pR->Name);
+    swl_rc_ne rc;
+    rc = wld_wpaCtrl_sendCmdFmtCheckResponse(pgIface, "OK", "ADD bss_config=%s:%s", pR->Name, pR->hostapd->cfgFile);
+    //the call may timeout while being applied, but that only happens on success
+    if(rc == SWL_RC_NOT_AVAILABLE) {
+        rc = SWL_RC_CONTINUE;
+    }
+    return rc;
+}
+
+/**
+ * @brief remove entire radio and vaps config from hostapd
+ * (this will trigger removing all secondary BSSs netdev ifaces and stop radio activity)
+ *
+ * @param pR radio context
+ *
+ * @return SWL_RC_OK when the the removing cmd is accepted.
+ *         SWL_RC_CONTINUE when the command is accepted but still being processed by hostapd
+           (taking more than 1sec)
+ * Otherwise error code.
+ */
+swl_rc_ne wld_rad_hostapd_removeConf(T_Radio* pR) {
+    ASSERT_NOT_NULL(pR, SWL_RC_INVALID_PARAM, ME, "NULL");
+    wld_wpaCtrlMngr_t* pMgr = wld_secDmn_getWpaCtrlMgr(pR->hostapd);
+    wld_secDmn_t* pSecDmn = wld_wpaCtrlMngr_getSecDmn(pMgr);
+    ASSERT_NOT_NULL(pSecDmn, SWL_RC_INVALID_STATE, ME, "NULL");
+    wld_wpaCtrlInterface_t* pIface = wld_wpaCtrlMngr_getDefaultInterface(pMgr);
+    ASSERT_NOT_NULL(pIface, SWL_RC_ERROR, ME, "%s: hostapd has no default wpactrl iface ready", pR->Name);
+    wld_wpaCtrlInterface_t* pgIface = wld_secDmn_getGlobalCtrlIface(pSecDmn);
+    ASSERT_NOT_NULL(pgIface, SWL_RC_ERROR, ME, "%s: hostapd has no global iface ready", pR->Name);
+    swl_rc_ne rc;
+    const char* skname = wld_wpaCtrlInterface_getConnectionSockName(pIface);
+    const char* ifname = wld_wpaCtrlInterface_getName(pIface);
+    if(!swl_str_matches(skname, ifname)) {
+        rc = wld_wpaCtrl_sendCmdFmtCheckResponse(pIface, "OK", "SET interface %s", skname);
+        ASSERT_TRUE(swl_rc_isOk(rc), rc, ME, "%s: fail to restore main iface name (%s->%s)", pR->Name, ifname, skname);
+    }
+    rc = wld_wpaCtrl_sendCmdFmtCheckResponse(pgIface, "OK", "REMOVE %s", skname);
+    //the call may timeout while being applied, but that only happens on success
+    if(rc == SWL_RC_NOT_AVAILABLE) {
+        rc = SWL_RC_CONTINUE;
+    }
+    return rc;
+}
+
 swl_trl_e wld_rad_hostapd_getCfgParamSupp(T_Radio* pRad, const char* param) {
     ASSERT_NOT_NULL(pRad, SWL_TRL_UNKNOWN, ME, "NULL");
     return wld_secDmn_getCfgParamSupp(pRad->hostapd, param);
 }
 
+/**
+ * @brief check whether enabled accesspoint has its config loaded by hostapd
+ *
+ * @param pAP pointer to AccessPoint context
+ *
+ * @return bool true when enabled accesspoint has its relative wpactrl interface
+ *                   already created by hostapd (ie socket found in the file system)
+ *              false otherwise (AP invalid, or disabled, or not yet loaded)
+ */
+static bool s_isApLoaded(T_AccessPoint* pAP) {
+    return (pAP && pAP->enable &&
+            wld_wpaCtrlInterface_checkConnectionPath(pAP->wpaCtrlInterface));
+}
+
+/*
+ * @brief return AccessPoint context of the first loaded vap among BSSs
+ * indicated in radio's hostapd config file
+ *
+ * @param pRad radio context
+ *
+ * @return AccessPoint context, or NULL in case of error
+ */
 T_AccessPoint* wld_rad_hostapd_getFirstConnectedVap(T_Radio* pRad) {
     if(pRad && pRad->enable) {
+        T_AccessPoint* pMainAP = wld_rad_hostapd_getSavedMainVap(pRad);
+        if(s_isApLoaded(pMainAP)) {
+            return pMainAP;
+        }
         T_AccessPoint* pAP = NULL;
         wld_rad_forEachAp(pAP, pRad) {
-            if(pAP->enable &&
-               wld_wpaCtrlInterface_checkConnectionPath(pAP->wpaCtrlInterface)) {
+            if((pAP != pMainAP) && s_isApLoaded(pAP)) {
                 return pAP;
             }
         }
     }
     return NULL;
+}
+
+/*
+ * @brief return AccessPoint context of the main interface
+ * indicated in radio's hostapd config file
+ *
+ * @param pRad radio context
+ *
+ * @return AccessPoint context, or NULL in case of error
+ */
+T_AccessPoint* wld_rad_hostapd_getSavedMainVap(T_Radio* pRad) {
+    ASSERTS_NOT_NULL(pRad, NULL, ME, "NULL");
+    ASSERTS_NOT_NULL(pRad->hostapd, NULL, ME, "NULL");
+    wld_hostapd_config_t* config = NULL;
+    bool ret = wld_hostapd_loadConfig(&config, pRad->hostapd->cfgFile);
+    ASSERTI_TRUE(ret, NULL, ME, "no saved config");
+    T_AccessPoint* pMainAP = NULL;
+    amxc_llist_it_t* it = amxc_llist_get_first(&config->vaps);
+    if(it != NULL) {
+        wld_hostapdVapInfo_t* vapInfo = amxc_llist_it_get_data(it, wld_hostapdVapInfo_t, it);
+        if(vapInfo != NULL) {
+            T_AccessPoint* pTmpAP = NULL;
+            if(!swl_mac_binIsNull(&vapInfo->bssid)) {
+                if(((pTmpAP = wld_ap_getVapByBssid(&vapInfo->bssid)) != NULL) && (pTmpAP->pRadio == pRad)) {
+                    pMainAP = pTmpAP;
+                }
+            } else if(!swl_str_isEmpty(vapInfo->bssName)) {
+                if(((pTmpAP = wld_vap_get_vap(vapInfo->bssName)) != NULL) && (pTmpAP->pRadio == pRad)) {
+                    pMainAP = pTmpAP;
+                }
+            }
+        }
+    }
+    wld_hostapd_deleteConfig(config);
+    return pMainAP;
 }
 
 T_AccessPoint* wld_rad_hostapd_getCfgMainVap(T_Radio* pRad) {

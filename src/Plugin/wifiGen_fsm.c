@@ -70,6 +70,8 @@
 #include "wld/wld_rad_nl80211.h"
 #include "wld/wld_ap_nl80211.h"
 #include "wld/wld_chanmgt.h"
+#include "wld/wld_wpaCtrlGSock.h"
+#include "wld/wld_secDmn.h"
 
 #include "wifiGen_fsm.h"
 
@@ -94,6 +96,7 @@ typedef struct {
  */
 static const wifiGen_fsmStates_e sApplyActions[] = {
     GEN_FSM_START_HOSTAPD,    // leads to restarting hostapd
+    GEN_FSM_ADD_HOSTAPD,      // leads to re-adding hostapd iface config
     GEN_FSM_UPDATE_HOSTAPD,   // leads to refreshing hostpad with SIGHUP (reloads conf file)
     GEN_FSM_ENABLE_HOSTAPD,   // leads to enabling (usually toggling) hostapd main interface
     GEN_FSM_RELOAD_AP_SECKEY, // leads to reloading AP secret key conf from memory
@@ -276,6 +279,93 @@ static void s_clearRadDynConfActions(T_Radio* pRad) {
         s_clearDynConfActions(pEP->fsm.FSM_AC_BitActionArray, FSM_BW);
     }
 }
+
+/**
+ * @brief check whether a radio has a number of usable(being configured)
+ * or active(already running) apmld links
+ *
+ * @param pRad pointer to radio context
+ * @param minNLinks minimum number of mlo links required in the check
+ *
+ * @return bool true when radio has at least minNLinks mlo links usable or active
+ *              false otherwise (no mlo support or less links that requested)
+ */
+static bool s_checkApMld(T_Radio* pRad, uint32_t minNLinks) {
+    return (wld_rad_isMloCapable(pRad) &&
+            (wld_rad_hasUsableApMld(pRad, minNLinks) ||
+             wld_rad_hostapd_hasActiveApMld(pRad, minNLinks)));
+}
+
+/**
+ * @brief check whether a radio has a bss involved in multi-link apmld (ie at least 2 links)
+ * This allows to detect whether a radio reconf may concern mlo neighbor links on other radios
+ *
+ * @param pRad pointer to radio context
+ *
+ * @return bool true when radio has at least 2 mlo links usable or active
+ *              false otherwise (no mlo support or less links that requested)
+ */
+static bool s_hasMultiLinkApMld(T_Radio* pRad) {
+    return s_checkApMld(pRad, 2);
+}
+
+/**
+ * @brief check whether the radio AND one of its APs have a provided scheduled action
+ * in their ACtive bitmaps (ie actions up to be executed)
+ *
+ * @param pRad pointer to radio context
+ * @param action id of action to checked in the ACtive bitmap
+ *
+ * @return bool true when action is found in ACtive bitmaps
+ *              false otherwise
+ */
+static bool s_checkApAcAction(T_Radio* pRad, wifiGen_fsmStates_e action) {
+    if(isBitSetLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, action)) {
+        T_AccessPoint* pAP = NULL;
+        wld_rad_forEachAp(pAP, pRad) {
+            if(isBitSetLongArray(pAP->fsm.FSM_AC_BitActionArray, FSM_BW, action)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/**
+ * @brief clear a provided action from all radio's APs ACtive bitmaps
+ *
+ * @param pRad pointer to radio context
+ * @param action id of action to be cleared
+ *
+ * @return void
+ */
+static void s_clearApAcAction(T_Radio* pRad, wifiGen_fsmStates_e action) {
+    T_AccessPoint* pAP = NULL;
+    wld_rad_forEachAp(pAP, pRad) {
+        clearBitLongArray(pAP->fsm.FSM_AC_BitActionArray, FSM_BW, action);
+    }
+}
+
+/**
+ * @brief check whether wpactrl cmd "LINK_REMOVE" is supported by radio's hostapd instance:
+ * when not yet learned, the checking is done in the hostapd help output message
+ *
+ * @param pRad pointer to radio context
+ *
+ * @return bool true when wpactrl cmd "LINK_REMOVE" is supported
+ *              false otherwise
+ */
+static bool s_isLinkRemoveSupported(T_Radio* pRad) {
+    swl_trl_e supp = wld_secDmn_getCmdSupp(pRad->hostapd, "LINK_REMOVE");
+    if(supp == SWL_TRL_UNKNOWN) {
+        if(wld_secDmn_learnCmdSuppFromHelpMsg("hostapd_cli", "-h", "link_remove", &supp)) {
+            wld_secDmn_setCmdSupp(pRad->hostapd, "LINK_REMOVE", supp);
+            SAH_TRACEZ_INFO(ME, "%s: LINK_REMOVE supp(%d)", pRad->Name, supp);
+        }
+    }
+    return (supp == SWL_TRL_TRUE);
+}
+
 /*
  * schedule next conf applying fsm action after setting a dynamic param
  */
@@ -291,12 +381,30 @@ static void s_schedNextAction(wld_secDmn_action_rc_ne action, T_AccessPoint* pAP
             wld_secDmn_setRestartNeeded(pRad->hostapd, true);
         }
         break;
+    case SECDMN_ACTION_OK_NEED_RE_ADD:
+        s_setApplyAction(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_ADD_HOSTAPD);
+        setBitLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_REMOVE_HOSTAPD);
+        //clear remaining dyn conf actions, as hostapd conf is up to be re-added
+        s_clearRadLowerApplyActions(pRad, GEN_FSM_ADD_HOSTAPD);
+        s_clearRadDynConfActions(pRad);
+        break;
+    case SECDMN_ACTION_OK_NEED_RE_ADD_LINK:
+        /*
+         * if LINK_REMOVE is not supported, then turn action RE_ADD_LINK into RESTART
+         */
+        if(!s_isLinkRemoveSupported(pRad)) {
+            SAH_TRACEZ_WARNING(ME, "%s: link remove not supported => need to restart isof re-add link", pRad->Name);
+            s_schedNextAction(SECDMN_ACTION_OK_NEED_RESTART, pAP, pRad);
+            return;
+        }
+        s_schedNextAction(SECDMN_ACTION_OK_NEED_RE_ADD, pAP, pRad);
+        break;
     case SECDMN_ACTION_OK_NEED_TOGGLE:
         /*
          * convert toggle into restart, when rad has ap member of MultiLink MLO (current or expected):
          * links from other radios have to rebuilt
          */
-        if(wld_rad_hostapd_hasActiveApMld(pRad, 2) || wld_rad_hasUsableApMld(pRad, 2)) {
+        if(s_hasMultiLinkApMld(pRad)) {
             SAH_TRACEZ_WARNING(ME, "%s: 11be/mlo enabled => need to restart isof toggle", pRad->Name);
             s_schedNextAction(SECDMN_ACTION_OK_NEED_RESTART, pAP, pRad);
             return;
@@ -346,19 +454,18 @@ static bool s_doEnableAp(T_AccessPoint* pAP, T_Radio* pRad) {
     bool mainIfaceChanged = ((pMainAPCur != pMainAPCfg) && ((pMainAPCur == NULL) || (pAP == pMainAPCur) || (pAP == pMainAPCfg)));
     bool wpaCtrlEnaChanged = (wld_wpaCtrlInterface_checkConnectionPath(pAP->wpaCtrlInterface) != wld_hostapd_ap_needWpaCtrlIface(pAP));
     if(mainIfaceChanged || wpaCtrlEnaChanged) {
-        if(wld_rad_hasMloSupport(pRad) && wld_rad_hasUsableApMld(pRad, 1)) {
-            SAH_TRACEZ_INFO(ME, "%s: has multi-band APMLD: need to restart hostapd", pAP->alias);
-            s_schedNextAction(SECDMN_ACTION_OK_NEED_RESTART, pAP, pRad);
-            return true;
-        }
         wifiGen_hapd_enableVapWpaCtrlIface(pAP);
-        SAH_TRACEZ_WARNING(ME, "%s: sched reload all radio %s VAPs to update wpaCtrl ifaces", pAP->alias, pRad->Name);
-        s_schedNextAction(SECDMN_ACTION_OK_NEED_SIGHUP, pAP, pRad);
         if(mainIfaceChanged) {
-            SAH_TRACEZ_WARNING(ME, "%s: Main iface changed: sched toggle radio %s", pAP->alias, pRad->Name);
-            s_schedNextAction(SECDMN_ACTION_OK_NEED_TOGGLE, pAP, pRad);
+            SAH_TRACEZ_WARNING(ME, "%s: Main iface changed: sched re-add radio %s", pAP->alias, pRad->Name);
+            s_schedNextAction(SECDMN_ACTION_OK_NEED_RE_ADD, pAP, pRad);
+        } else if(s_hasMultiLinkApMld(pRad)) {
+            SAH_TRACEZ_INFO(ME, "%s: has multi-band APMLD: need to restart hostapd", pAP->alias);
+            s_schedNextAction(SECDMN_ACTION_OK_NEED_RE_ADD_LINK, pAP, pRad);
+        } else {
+            SAH_TRACEZ_WARNING(ME, "%s: sched reload all radio %s VAPs to update wpaCtrl ifaces", pAP->alias, pRad->Name);
+            s_schedNextAction(SECDMN_ACTION_OK_NEED_SIGHUP, pAP, pRad);
+            setBitLongArray(pRad->fsmRad.FSM_BitActionArray, FSM_BW, GEN_FSM_SYNC_STATE);
         }
-        setBitLongArray(pRad->fsmRad.FSM_BitActionArray, FSM_BW, GEN_FSM_SYNC_STATE);
         return true;
     }
     ASSERTI_TRUE(wld_wpaCtrlInterface_isReady(pAP->wpaCtrlInterface), true, ME, "%s: wpaCtrl disconnected", pAP->alias);
@@ -416,8 +523,8 @@ static bool s_doRadSync(T_Radio* pRad) {
 }
 
 static bool s_doStopHostapd(T_Radio* pRad) {
-    ASSERTI_TRUE(wld_secDmn_hasAvailableCtrlIface(pRad->hostapd), true, ME, "%s: hapd has no available socket", pRad->Name);
-    ASSERTI_TRUE(wld_dmn_isEnabled(pRad->hostapd->dmnProcess), true, ME, "%s: hapd stopped", pRad->Name);
+    ASSERTI_TRUE(wifiGen_hapd_isRunning(pRad), true, ME, "%s: hapd stopped", pRad->Name);
+
     /*
      * as we are stopping radio, no need to wait for deauth notif
      * so we can cleanup ap's AD list
@@ -438,9 +545,25 @@ static bool s_doStopHostapd(T_Radio* pRad) {
         SAH_TRACEZ_INFO(ME, "%s: restart hostapd returns rc : %d", pRad->Name, rc);
         return true;
     }
-    ASSERTI_TRUE(wifiGen_hapd_isStarted(pRad), true, ME, "%s: hostapd instance not started", pRad->Name);
     if(wld_secDmn_isRestarting(pRad->hostapd)) {
         SAH_TRACEZ_WARNING(ME, "%s: hostapd instance is restarting: let's stop afterwards", pRad->Name);
+        return true;
+    }
+
+    bool hasApMldAction = s_checkApAcAction(pRad, GEN_FSM_MOD_MLD);
+    bool hasApMldMultiLink = s_hasMultiLinkApMld(pRad);
+    if(!wifiGen_hapd_isStarted(pRad)) {
+        SAH_TRACEZ_INFO(ME, "%s: hostapd instance not started", pRad->Name);
+        /*
+         * if hostapd instance is being started,
+         * with having Apmld reconf action for a non multi-link,
+         * then the start action will override the mlo reconf action
+         */
+        if(isBitSetLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_START_HOSTAPD) &&
+           hasApMldAction && !hasApMldMultiLink) {
+            SAH_TRACEZ_WARNING(ME, "%s: skip mld handler as no multilink ", pRad->Name);
+            s_clearApAcAction(pRad, GEN_FSM_MOD_MLD);
+        }
         return true;
     }
     SAH_TRACEZ_INFO(ME, "%s: stop hostapd", pRad->Name);
@@ -451,10 +574,23 @@ static bool s_doStopHostapd(T_Radio* pRad) {
      * Therefore, hapd rad iface need to be disabled to force stop all vaps
      */
     if((rc == SWL_RC_CONTINUE) && (wifiGen_hapd_countGrpMembers(pRad) > 1)) {
-        if(isBitSetLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_MOD_MLD) &&
-           wld_rad_hostapd_hasActiveApMld(pRad, 2)) {
-            SAH_TRACEZ_INFO(ME, "%s: let mld handler manage radio disabling", pRad->Name);
-            wld_rad_fsm_clearFsmBitForAll(pRad, GEN_FSM_DISABLE_HOSTAPD);
+        /*
+         * if hostapd instance is being stopped,
+         * with having Apmld reconf action for a non multi-link,
+         * then the stop action will override the mlo reconf action
+         */
+        if(hasApMldAction) {
+            if(hasApMldMultiLink) {
+                SAH_TRACEZ_INFO(ME, "%s: let mld handler manage radio disabling", pRad->Name);
+                wld_rad_fsm_clearFsmBitForAll(pRad, GEN_FSM_DISABLE_HOSTAPD);
+                return true;
+            }
+            SAH_TRACEZ_WARNING(ME, "%s: skip mld handler as no multilink ", pRad->Name);
+            s_clearApAcAction(pRad, GEN_FSM_MOD_MLD);
+        }
+        if(wld_secDmn_hasReadyGlobalCtrlIface(pRad->hostapd)) {
+            SAH_TRACEZ_INFO(ME, "%s: need to remove config", pRad->Name);
+            setBitLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_REMOVE_HOSTAPD);
             return true;
         }
         SAH_TRACEZ_INFO(ME, "%s: need to disable hostapd", pRad->Name);
@@ -533,11 +669,23 @@ static void s_syncOnRadUp(void* userData, char* ifName, bool state) {
     }
 
     // check and apply dyn detected cfg params
-    if(wld_secDmn_countCfgParamSuppByVal(pRad->hostapd, SWL_TRL_UNKNOWN) > 0) {
+    char unkSupParamsStr[512] = {0};
+    uint32_t nUnkSup = 0;
+    if((nUnkSup = wld_secDmn_getCfgParamsListBySuppVal(pRad->hostapd, unkSupParamsStr, sizeof(unkSupParamsStr), SWL_TRL_UNKNOWN)) > 0) {
+        uint32_t nDetSup = 0;
+        char* unkSupParamsArray[nUnkSup];
+        memset(unkSupParamsArray, 0, sizeof(unkSupParamsArray));
+        swl_typeCharPtr_arrayFromCharSep(unkSupParamsArray, SWL_ARRAY_SIZE(unkSupParamsArray), unkSupParamsStr, ",");
         SAH_TRACEZ_INFO(ME, "%s: try to detect and apply dyn cfg params", pRad->Name);
         wifiGen_hapd_writeConfig(pRad);
-        if(wld_secDmn_countCfgParamSuppByVal(pRad->hostapd, SWL_TRL_TRUE) > 0) {
-            wld_ap_hostapd_sendCommand(pAP, "RELOAD", "refreshConfig");
+        for(uint32_t i = 0; i < nUnkSup; i++) {
+            swl_trl_e trl = wld_secDmn_getCfgParamSupp(pRad->hostapd, unkSupParamsArray[i]);
+            wld_secDmn_setCfgParamSupp(pRad->hostapd, unkSupParamsArray[i], trl);
+            nDetSup += (trl == SWL_TRL_TRUE);
+        }
+        swl_typeCharPtr_arrayCleanup(unkSupParamsArray, nUnkSup);
+        if(nDetSup > 0) {
+            wifiGen_hapd_reloadDaemon(pRad);
         }
     }
 
@@ -583,7 +731,10 @@ static bool s_doStartHostapd(T_Radio* pRad) {
         SAH_TRACEZ_INFO(ME, "%s: hostapd already is restarting: no need to force immediate start", pRad->Name);
         return true;
     }
-    ASSERTI_FALSE(wifiGen_hapd_isStarted(pRad), true, ME, "%s: hostapd already started", pRad->Name);
+    if(wifiGen_hapd_isStarted(pRad) && wld_secDmn_hasAvailableCtrlIface(pRad->hostapd)) {
+        SAH_TRACEZ_INFO(ME, "%s: hostapd already started", pRad->Name);
+        return true;
+    }
     SAH_TRACEZ_INFO(ME, "%s: start hostapd", pRad->Name);
     swl_rc_ne rc = wifiGen_hapd_startDaemon(pRad);
     SAH_TRACEZ_INFO(ME, "%s: start hostapd returns rc : %d", pRad->Name, rc);
@@ -597,8 +748,15 @@ static bool s_doStartHostapd(T_Radio* pRad) {
             wld_wpaCtrlMngr_checkAllIfaces(pMgr);
         }
         chanmgt_rad_state detState = CM_RAD_UNKNOWN;
-        wifiGen_hapd_getRadState(pRad, &detState);
-        if(detState == CM_RAD_DOWN) {
+        if(wld_secDmn_hasGlobalCtrlIface(pRad->hostapd)) {
+            if(wld_secDmn_hasAvailableCtrlIface(pRad->hostapd)) {
+                SAH_TRACEZ_WARNING(ME, "%s: need to remove old conf and add new one", pRad->Name);
+                s_schedNextAction(SECDMN_ACTION_OK_NEED_RE_ADD, NULL, pRad);
+            } else {
+                SAH_TRACEZ_WARNING(ME, "%s: need to add config", pRad->Name);
+                setBitLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_ADD_HOSTAPD);
+            }
+        } else if(swl_rc_isOk(wifiGen_hapd_getRadState(pRad, &detState)) && (detState == CM_RAD_DOWN)) {
             SAH_TRACEZ_INFO(ME, "%s: need to enable hostapd", pRad->Name);
             wld_rad_hostapd_enable(pRad);
             //update hostapd conf to consider changed configs while it was disabled
@@ -609,6 +767,66 @@ static bool s_doStartHostapd(T_Radio* pRad) {
     }
 
     s_registerHadpRadEvtHandlers(pRad->hostapd);
+    if(rc == SWL_RC_OK) {
+        pRad->fsmRad.timeout_msec = 500;
+    }
+    return true;
+}
+
+/**
+ * @brief fsm execution handler for action GEN_FSM_ADD_HOSTAPD
+ *
+ * @param pRad pointer to radio context
+ *
+ * @param bool true when action is handled
+ *             false when action is not handled and needs to be retried later
+ */
+static bool s_doAddHostapd(T_Radio* pRad) {
+    ASSERTS_TRUE(wifiGen_hapd_isRunning(pRad), true, ME, "%s: hostapd stopped", pRad->Name);
+    ASSERTI_TRUE(wifiGen_hapd_isStartable(pRad), true, ME, "%s: missing enabling conds", pRad->Name);
+    if(wld_secDmn_isGrpRestarting(pRad->hostapd)) {
+        SAH_TRACEZ_WARNING(ME, "%s: hostapd group is restarting: skip immediate adding conf", pRad->Name);
+        return true;
+    }
+    wld_wpaCtrlInterface_t* pgIface = wld_secDmn_getGlobalCtrlIface(pRad->hostapd);
+    ASSERTW_TRUE(wld_wpaCtrlInterface_isReady(pgIface), true, ME, "%s: gsock disconnected", pRad->Name);
+    wifiGen_hapd_restoreMainIface(pRad);
+    wifiGen_hapd_enableWpaCtrlIfaces(pRad);
+    SAH_TRACEZ_INFO(ME, "%s: add config to hostapd", pRad->Name);
+    if(wld_rad_hostapd_addConf(pRad) < 0) {
+        SAH_TRACEZ_ERROR(ME, "%s: warm apply failed to add iface conf => restart to recover", pRad->Name);
+        s_schedNextAction(SECDMN_ACTION_OK_NEED_RESTART, NULL, pRad);
+        return true;
+    }
+    wld_wpaCtrlMngr_connect(wld_secDmn_getWpaCtrlMgr(pRad->hostapd));
+    pRad->fsmRad.timeout_msec = 100;
+    return true;
+}
+
+/**
+ * @brief fsm execution handler for action GEN_FSM_REMOVE_HOSTAPD
+ *
+ * @param pRad pointer to radio context
+ *
+ * @param bool true when action is handled
+ *             false when action is not handled and needs to be retried later
+ */
+static bool s_doRemoveHostapd(T_Radio* pRad) {
+    ASSERTS_TRUE(wifiGen_hapd_isRunning(pRad), true, ME, "%s: hostapd stopped", pRad->Name);
+    if(wld_secDmn_isGrpRestarting(pRad->hostapd)) {
+        SAH_TRACEZ_WARNING(ME, "%s: hostapd group is restarting: skip immediate adding conf", pRad->Name);
+        return true;
+    }
+    wld_wpaCtrlInterface_t* pgIface = wld_secDmn_getGlobalCtrlIface(pRad->hostapd);
+    ASSERTW_TRUE(wld_wpaCtrlInterface_isReady(pgIface), true, ME, "%s: gsock disconnected", pRad->Name);
+    wld_wpaCtrlMngr_t* pMgr = wld_secDmn_getWpaCtrlMgr(pRad->hostapd);
+    ASSERTI_NOT_NULL(wld_wpaCtrlMngr_getFirstAvailableInterface(pMgr), true, ME, "%s: no conf has been added yet", pRad->Name);
+    SAH_TRACEZ_INFO(ME, "%s: remove config from hostapd", pRad->Name);
+    if(wld_rad_hostapd_removeConf(pRad) < 0) {
+        SAH_TRACEZ_ERROR(ME, "%s: warm apply failed to remove iface conf => restart to recover", pRad->Name);
+        s_schedNextAction(SECDMN_ACTION_OK_NEED_RESTART, NULL, pRad);
+        return true;
+    }
     pRad->fsmRad.timeout_msec = 500;
     return true;
 }
@@ -704,7 +922,7 @@ static bool s_doSetApSec(T_AccessPoint* pAP, T_Radio* pRad _UNUSED) {
 static bool s_doSetApMld(T_AccessPoint* pAP, T_Radio* pRad) {
     ASSERTS_NOT_NULL(pAP, true, ME, "NULL");
     ASSERTI_TRUE(wifiGen_hapd_isRunning(pRad), true, ME, "%s: hostapd stopped", pRad->Name);
-    ASSERTI_TRUE(wld_secDmn_hasAvailableCtrlIface(pRad->hostapd), true, ME, "%s: hapd has no available socket", pRad->Name);
+    ASSERTI_TRUE(wld_secDmn_hasGlobalCtrlIface(pRad->hostapd), true, ME, "%s: hapd has no available global socket", pRad->Name);
     ASSERTI_TRUE(wld_rad_isMloCapable(pRad), true, ME, "%s: not mlo capable", pRad->Name);
     SAH_TRACEZ_INFO(ME, "%s: checking mld conf changes", pAP->alias);
     wld_secDmn_action_rc_ne rc = wld_ap_hostapd_setMldParams(pAP);
@@ -750,6 +968,12 @@ static bool s_doSetChannel(T_Radio* pRad) {
 }
 
 static bool s_doSyncState(T_Radio* pRad) {
+    chanmgt_rad_state fhDetSta = CM_RAD_UNKNOWN;
+    if(!wld_secDmn_isEnabled(pRad->hostapd)) {
+        fhDetSta = CM_RAD_DOWN;
+    } else {
+        wifiGen_hapd_getRadState(pRad, &fhDetSta);
+    }
     /*
      * when hostapd is alive (i.e radio administratively enabled)
      * and handling DFS clearing (i.e driver does not support DFS_OFFLOAD)
@@ -758,7 +982,7 @@ static bool s_doSyncState(T_Radio* pRad) {
      * => we have to recover by toggling hapd (which eventually triggers a new dfs cac),
      *    otherwise radio remains passively down
      */
-    if((wld_rad_is_5ghz(pRad)) && (wifiGen_hapd_isAlive(pRad)) && (pRad->detailedState == CM_RAD_DOWN)) {
+    if((wld_rad_is_5ghz(pRad)) && (wifiGen_hapd_isAlive(pRad)) && (fhDetSta == CM_RAD_DOWN)) {
         swl_chanspec_t chanSpec;
         _UNUSED_(chanSpec);
         if((!wld_channel_is_band_usable(wld_rad_getSwlChanspec(pRad)) ||
@@ -813,7 +1037,7 @@ static bool s_doEnableEp(T_EndPoint* pEP, T_Radio* pRad) {
     ASSERT_TRUE(pEP->toggleBssOnReconnect, true, ME, "%s: do not disable hostapd", pEP->Name);
     // check if there is a running hostapd in order to disable it in order allow to wpa_supplicant to connect.
     // Otherwise, wpa_supplicant will fail to connect
-    if(wifiGen_hapd_isRunning(pRad)) {
+    if(wld_endpoint_isReady(pEP) && wifiGen_hapd_isRunning(pRad)) {
         wpaSuppStartingAttempts = 0;
         amxp_timer_new(&wpaSuppTimer, s_startWpaSuppTimer, pEP);
         amxp_timer_set_interval(wpaSuppTimer, RETRY_DELAY_MS);
@@ -1007,6 +1231,7 @@ static void s_checkRadDependency(T_Radio* pRad) {
 wld_fsmMngr_action_t actions[GEN_FSM_MAX] = {
     {FSM_ACTION(GEN_FSM_STOP_HOSTAPD), .doRadFsmAction = s_doStopHostapd},
     {FSM_ACTION(GEN_FSM_STOP_WPASUPP), .doEpFsmAction = s_doStopWpaSupp},
+    {FSM_ACTION(GEN_FSM_REMOVE_HOSTAPD), .doRadFsmAction = s_doRemoveHostapd},
     {FSM_ACTION(GEN_FSM_DISABLE_HOSTAPD), .doRadFsmAction = s_doDisableHostapd},
     {FSM_ACTION(GEN_FSM_DISABLE_RAD), .doRadFsmAction = s_doRadDisable},
     {FSM_ACTION(GEN_FSM_SYNC_RAD), .doRadFsmAction = s_doRadSync, .doVapFsmAction = s_doSetApSec},
@@ -1030,6 +1255,7 @@ wld_fsmMngr_action_t actions[GEN_FSM_MAX] = {
     {FSM_ACTION(GEN_FSM_ENABLE_EP), .doEpFsmAction = s_doEnableEp},
     {FSM_ACTION(GEN_FSM_CONNECTED_EP), .doEpFsmAction = s_doConnectedEp},
     {FSM_ACTION(GEN_FSM_UPDATE_HOSTAPD), .doRadFsmAction = s_doUpdateHostapd},
+    {FSM_ACTION(GEN_FSM_ADD_HOSTAPD), .doRadFsmAction = s_doAddHostapd},
     {FSM_ACTION(GEN_FSM_START_HOSTAPD), .doRadFsmAction = s_doStartHostapd},
     {FSM_ACTION(GEN_FSM_START_WPASUPP), .doEpFsmAction = s_doStartWpaSupp},
     {FSM_ACTION(GEN_FSM_SYNC_STATE), .doRadFsmAction = s_doSyncState},
@@ -1071,11 +1297,34 @@ static void s_writeHapdConfFileCb(wld_secDmn_t* pSecDmn _UNUSED, void* userdata)
     wifiGen_hapd_writeConfig(pRad);
 }
 
+/**
+ * @brief hostapd process pre start handler:
+ * called just before forking to run hostapd process
+ * This allows to take imminent actions required for a proper startup
+ *
+ * @param pSecDmn pointer to security daemon context
+ * @param userdata pointer to registered userData
+ *
+ * @return void
+ */
+static void s_preStartHapdCb(wld_secDmn_t* pSecDmn _UNUSED, void* userdata) {
+    T_Radio* pRad = (T_Radio*) userdata;
+    ASSERT_NOT_NULL(pRad, , ME, "NULL");
+    /*
+     * prepare ifaces even for non-startable radios
+     * to avoid later delay when adding conf
+     */
+    wifiGen_hapd_prepareIfaces(pRad, false);
+}
+
 static void s_updateHapdDmnEvtHandlers(T_Radio* pRad) {
     ASSERTS_NOT_NULL(pRad, , ME, "NULL");
     ASSERTS_NOT_NULL(pRad->hostapd, , ME, "NULL");
     if(pRad->hostapd->handlers.writeCfgCb == NULL) {
         pRad->hostapd->handlers.writeCfgCb = s_writeHapdConfFileCb;
+    }
+    if(pRad->hostapd->handlers.preStartCb == NULL) {
+        pRad->hostapd->handlers.preStartCb = s_preStartHapdCb;
     }
 }
 

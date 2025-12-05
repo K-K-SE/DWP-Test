@@ -302,10 +302,10 @@ SWL_TABLE(sHapdCfgParamsActionMap,
               {"wep_key1", SECDMN_ACTION_OK_NEED_RESTART},
               {"wep_key2", SECDMN_ACTION_OK_NEED_RESTART},
               {"wep_key3", SECDMN_ACTION_OK_NEED_RESTART},
-              {"interface", SECDMN_ACTION_OK_NEED_RESTART},
-              {"bss", SECDMN_ACTION_OK_NEED_RESTART},
-              {"mld_ap", SECDMN_ACTION_OK_NEED_RESTART},
-              {"disable_11be", SECDMN_ACTION_OK_NEED_RESTART},
+              {"interface", SECDMN_ACTION_OK_NEED_RE_ADD_LINK},
+              {"bss", SECDMN_ACTION_OK_NEED_RE_ADD_LINK},
+              {"mld_ap", SECDMN_ACTION_OK_NEED_RE_ADD_LINK},
+              {"disable_11be", SECDMN_ACTION_OK_NEED_RE_ADD_LINK},
               //params set and applied with main iface toggle
               {"wpa_group_rekey", SECDMN_ACTION_OK_NEED_TOGGLE},
               {"wpa", SECDMN_ACTION_OK_NEED_TOGGLE},
@@ -403,7 +403,7 @@ static bool s_setParam(T_AccessPoint* pAP, const char* param, const char* value,
         W_SWL_SETPTR(pAction, SWL_MAX(*pAction, *pMappedAction));
         /* if within the action there is a conf file relaod, no need to set hostapd memory
          * (reduce invalid conf window) */
-        if(*pAction < SECDMN_ACTION_OK_NEED_RESTART) {
+        if(*pAction < SECDMN_ACTION_OK_NEED_RE_ADD_LINK) {
             ret = wld_ap_hostapd_setParamValue(pAP, param, value, param);
         }
         return ret;
@@ -453,7 +453,7 @@ static bool s_setExistingParam(T_AccessPoint* pAP, swl_mapChar_t* pCurrVapParams
  * @param pAP accesspoint
  * @param ssid the new ssid
  * @return - SECDMN_ACTION_OK_NEED_UPDATE_BEACON when the SSID is updated for the hostapd config file and the hostapd context
- *         - SECDMN_ACTION_OK_NEED_RESTART  when the SSID is updated for the hostapd context but not for the hostapd config file
+ *         - SECDMN_ACTION_OK_NEED_SIGHUP  when the SSID is updated for the hostapd context but not for the hostapd config file
  *         - Otherwise SECDMN_ACTION_ERROR.
  */
 wld_secDmn_action_rc_ne wld_ap_hostapd_setSsid(T_AccessPoint* pAP, const char* ssid) {
@@ -781,6 +781,31 @@ wld_secDmn_action_rc_ne wld_ap_hostapd_setMldParams(T_AccessPoint* pAP) {
     };
     s_setChangedMultiParams(pAP, pCurrVapParams, pNewVapParams,
                             params, SWL_ARRAY_SIZE(params), &action);
+    /*
+     * if multiple hapd conf updates leads to not detecting mld conf changes
+     * while it differs from the running mld main iface
+     * then it requires resetting/restarting the hostapd instance to recreate mld links
+     */
+    if((action == SECDMN_ACTION_OK_DONE) && wld_wpaCtrlInterface_isReady(pAP->wpaCtrlInterface)) {
+        const char* curCfgIface = "";
+        bool cfgMldAp = false;
+        if(pNewVapParams != NULL) {
+            curCfgIface = swl_mapChar_get(pNewVapParams, "interface");
+            if(swl_str_isEmpty(curCfgIface)) {
+                curCfgIface = swl_mapChar_get(pNewVapParams, "bss");
+            }
+            cfgMldAp = swl_str_matches(swl_mapChar_get(pNewVapParams, "mld_ap"), "1");
+        }
+        char curRunIface[128] = {0};
+        int32_t curLinkId = -1;
+        wld_ap_hostapd_getRunIface(pAP, curRunIface, sizeof(curRunIface));
+        wld_ap_hostapd_getMldLinkId(pAP, &curLinkId);
+        if(!swl_str_matches(curCfgIface, curRunIface) || ((curLinkId > -1) != cfgMldAp)) {
+            SAH_TRACEZ_INFO(ME, "%s: need restart to sync mld runIface(%s)/cfgIface(%s) curLinkId(%d)/cfgMldAp(%d)",
+                            pAP->alias, curRunIface, curCfgIface, curLinkId, cfgMldAp);
+            action = SECDMN_ACTION_OK_NEED_RE_ADD_LINK;
+        }
+    }
     wld_hostapd_deleteConfig(pNewCfg);
     wld_hostapd_deleteConfig(config);
     return action;
@@ -1482,6 +1507,19 @@ swl_rc_ne wld_ap_hostapd_getMldLinkId(T_AccessPoint* pAP, int32_t* pLinkId) {
     swl_rc_ne rc = wld_wpaCtrl_getSyncCmdParamValInt32Def(pAP->wpaCtrlInterface, "STATUS", "link_id", &val, val);
     W_SWL_SETPTR(pLinkId, val);
     return rc;
+}
+
+/*
+ * @brief get the running netdev interface carrying the AP data traffic
+ * This interface is the also current primary link interface in case of APMLD.
+ * @param[in] pAP AccessPoint context
+ * @param[out] iface output buffer where the link netdev iface name is saved
+ * @param[in] ifaceStrSize output buffer size
+ * @return SWL_RC_OK if successful, error code otherwise
+ */
+swl_rc_ne wld_ap_hostapd_getRunIface(T_AccessPoint* pAP, char* iface, size_t ifaceStrSize) {
+    ASSERT_NOT_NULL(pAP, SWL_RC_INVALID_PARAM, ME, "NULL");
+    return wld_wpaCtrl_getSyncCmdParamVal(pAP->wpaCtrlInterface, "STATUS-DRIVER", "ifname", iface, ifaceStrSize);
 }
 
 swl_trl_e wld_hostapd_ap_getCfgParamSupp(T_AccessPoint* pAP, const char* param) {

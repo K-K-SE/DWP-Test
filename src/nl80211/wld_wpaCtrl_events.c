@@ -498,16 +498,18 @@ static void s_apEnabledEvt(wld_wpaCtrlInterface_t* pInterface, char* event, char
     // Example: AP-ENABLED
     // This event notifies that hapd main interface has setup completed
     SAH_TRACEZ_INFO(ME, "%s: %s", pInterface->name, event);
-    if(pInterface == wld_wpaCtrlMngr_getFirstReadyInterface(pInterface->pMgr)) {
+    if(pInterface == wld_wpaCtrlMngr_getDefaultInterface(pInterface->pMgr)) {
         CALL_MGR_I_NA(pInterface, fMainApSetupCompletedCb);
     }
+    CALL_INTF_NA(pInterface, fApEnabledCb);
 }
 
 static void s_apDisabledEvt(wld_wpaCtrlInterface_t* pInterface, char* event, char* params _UNUSED) {
     // Example: AP-DISABLED
     // This event notifies that hapd main interface is disabled, or that secondary bss is removed from conf
     SAH_TRACEZ_INFO(ME, "%s: %s", pInterface->name, event);
-    if(pInterface == wld_wpaCtrlMngr_getFirstReadyInterface(pInterface->pMgr)) {
+    CALL_INTF_NA(pInterface, fApDisabledCb);
+    if(pInterface == wld_wpaCtrlMngr_getDefaultInterface(pInterface->pMgr)) {
         CALL_MGR_I_NA(pInterface, fMainApDisabledCb);
     }
 }
@@ -528,6 +530,9 @@ static void s_apIfaceDisabledEvt(wld_wpaCtrlInterface_t* pInterface, char* event
 
 static void s_ifaceTerminatingEvt(wld_wpaCtrlInterface_t* pInterface, char* event, char* params _UNUSED) {
     // Example: CTRL-EVENT-TERMINATING
+    if(!pInterface->pMgr || !pInterface->pMgr->pSecDmn) {
+        return;
+    }
     SAH_TRACEZ_WARNING(ME, "%s: %s", pInterface->name, event);
     bool isMgrTerm = (pInterface->isReady && (wld_wpaCtrlMngr_countReadyInterfaces(pInterface->pMgr) == 1));
     pInterface->isReady = false;
@@ -937,8 +942,8 @@ static void s_processStdEvent(wld_wpaCtrlInterface_t* pInterface, char* msgData)
     char* evtList[nStdEvts];
     swl_table_columnToArray(evtList, nStdEvts, &sWpaCtrlEvents, 0);
     // All wpa msgs including events are sent with level MSG_INFO (3)
-    ASSERTS_TRUE(wld_wpaCtrl_fetchEvent(msgData, WPA_MSG_LEVEL_INFO, " ", evtList, nStdEvts, &eventName, &pParams), ,
-                 ME, "%s: this is not standard wpa_ctrl event %s", wld_wpaCtrlInterface_getName(pInterface), msgData);
+    wld_wpaCtrl_fetchEvent(msgData, WPA_MSG_LEVEL_INFO, " ", evtList, nStdEvts, &eventName, &pParams);
+    ASSERTI_NOT_NULL(eventName, , ME, "%s: no standard wpa_ctrl event in msg (%s)", wld_wpaCtrlInterface_getName(pInterface), msgData);
     evtParser_f fEvtParser = s_getEventParser(eventName);
     if(fEvtParser) {
         fEvtParser(pInterface, eventName, pParams);
@@ -948,6 +953,39 @@ static void s_processStdEvent(wld_wpaCtrlInterface_t* pInterface, char* msgData)
     NOTIFY(pInterface, fProcStdEvtMsg, eventName, msgData);
     W_SWL_FREE(eventName);
     W_SWL_FREE(pParams);
+}
+
+/**
+ * @brief process wpactrl event message referencing a different interface
+ * This allows to handle some events received on global socket
+ * and require to be redirected or triggering action on the referenced interfaces
+ *
+ * @param pInterface pointer to wpactrl interface receiving the message
+ * @param msgData received message string
+ *
+ * @return void
+ */
+static void s_processRefEvent(wld_wpaCtrlInterface_t* pInterface, char* msgData) {
+    ASSERTS_NOT_NULL(pInterface, , ME, "NULL");
+    ASSERTS_STR(msgData, , ME, "Empty msg");
+    wld_wpaCtrlMngr_t* pMgr = wld_wpaCtrlInterface_getMgr(pInterface);
+    wld_wpaCtrlInterface_t* pRefIface = wld_wpaCtrlMngr_getEventRefIface(pMgr, msgData);
+    ASSERTS_NOT_NULL(pRefIface, , ME, "NULL");
+    wld_wpaCtrlMngr_t* pRefMgr = wld_wpaCtrlInterface_getMgr(pRefIface);
+    ASSERTS_NOT_NULL(pRefMgr, , ME, "NULL");
+    char* eventName = NULL;
+    wld_wpaCtrl_fetchEvent(msgData, WPA_MSG_LEVEL_INFO, " ", NULL, 0, &eventName, NULL);
+    ASSERTS_NOT_NULL(eventName, , ME, "%s: no ref evt in msg (%s)", wld_wpaCtrlInterface_getName(pInterface), msgData);
+    if(swl_str_matches(eventName, "AP-ENABLED")) {
+        if(!wld_wpaCtrlInterface_isReady(pRefIface)) {
+            SAH_TRACEZ_WARNING(ME, "detect msg for disconnected iface(%s), restore connection",
+                               wld_wpaCtrlInterface_getName(pRefIface));
+            wld_wpaCtrlMngr_resumeConnect(pRefMgr, 0);
+        }
+    } else if(swl_str_matches(eventName, "AP-DISABLED")) {
+        s_processStdEvent(pRefIface, msgData);
+    }
+    W_SWL_FREE(eventName);
 }
 
 /**
@@ -985,6 +1023,9 @@ void wld_wpaCtrl_processMsg(wld_wpaCtrlInterface_t* pInterface, char* msgData, s
         }
     }
     W_SWL_FREE(newIfName);
+
+    // 1.1) redirect msg to referenced iface in global socket event
+    s_processRefEvent(pInterface, msgData);
 
     // 2) try to process msg as custom, then as standard
     if(!s_processCustomEvent(pInterface, msgData)) {

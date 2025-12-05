@@ -67,6 +67,7 @@
 #include "wld_secDmnGrp_priv.h"
 #include "wld_util.h"
 #include "wld_wpaCtrl_api.h"
+#include "wld_wpaCtrlGSock.h"
 
 #define ME "secDmn"
 
@@ -126,12 +127,31 @@ static bool s_stopProcCb(wld_process_t* pProc _UNUSED, void* userdata) {
     return false;
 }
 
+/**
+ * @brief daemon process's pre start handler:
+ * called just before forking to run secDmn relative process
+ * This allows to take imminent actions required for a proper startup
+ *
+ * @param pProc pointer to process daemon context
+ * @param userdata pointer to registered userData
+ *
+ * @return void
+ */
+static void s_preStartProcCb(wld_process_t* pProc _UNUSED, void* userdata) {
+    wld_secDmn_t* pSecDmn = (wld_secDmn_t*) userdata;
+    ASSERT_NOT_NULL(pSecDmn, , ME, "NULL");
+    if(pSecDmn->handlers.preStartCb) {
+        pSecDmn->handlers.preStartCb(pSecDmn, pSecDmn->userData);
+    }
+}
+
 static wld_deamonEvtHandlers fProcCbs = {
     .restartCb = s_restartProcCb,
     .stopCb = s_onStopProcCb,
     .startCb = s_onStartProcCb,
     .getArgsCb = s_getArgsProcCb,
     .stop = s_stopProcCb,
+    .preStartCb = s_preStartProcCb,
 };
 
 swl_rc_ne wld_secDmn_init(wld_secDmn_t** ppSecDmn, char* cmd, char* startArgs, char* cfgFile, char* ctrlIfaceDir) {
@@ -153,6 +173,8 @@ swl_rc_ne wld_secDmn_init(wld_secDmn_t** ppSecDmn, char* cmd, char* startArgs, c
     pSecDmn->dmnProcess = pSecDmn->selfDmnProcess;
     swl_str_copyMalloc(&pSecDmn->cfgFile, cfgFile);
     swl_str_copyMalloc(&pSecDmn->ctrlIfaceDir, ctrlIfaceDir);
+    wld_wpaCtrlGSock_initWithSecDmn(&pSecDmn->selfGlSk, pSecDmn);
+    pSecDmn->glSk = pSecDmn->selfGlSk;
     swl_mapCharInt32_init(&pSecDmn->cfgParamSup);
     swl_mapCharInt32_init(&pSecDmn->cmdSup);
     return SWL_RC_OK;
@@ -179,6 +201,7 @@ swl_rc_ne wld_secDmn_cleanup(wld_secDmn_t** ppSecDmn) {
         wld_secDmnGrp_delMember(pSecDmn->secDmnGroup, pSecDmn);
     }
     pSecDmn->dmnProcess = NULL;
+    wld_wpaCtrlGSock_cleanup(&pSecDmn->selfGlSk);
     swl_mapCharInt32_cleanup(&pSecDmn->cfgParamSup);
     swl_mapCharInt32_cleanup(&pSecDmn->cmdSup);
     W_SWL_FREE(pSecDmn->cfgFile);
@@ -227,7 +250,7 @@ swl_rc_ne wld_secDmn_start(wld_secDmn_t* pSecDmn) {
 swl_rc_ne wld_secDmn_stop(wld_secDmn_t* pSecDmn) {
     ASSERT_NOT_NULL(pSecDmn, SWL_RC_INVALID_PARAM, ME, "NULL");
     ASSERT_NOT_NULL(pSecDmn->dmnProcess, SWL_RC_ERROR, ME, "NULL");
-    ASSERTI_TRUE(wld_dmn_isEnabled(pSecDmn->dmnProcess), SWL_RC_ERROR, ME, "not enabled");
+    ASSERTI_TRUE(wld_dmn_isEnabled(pSecDmn->dmnProcess), SWL_RC_INVALID_STATE, ME, "not enabled");
     wld_secDmn_setRestartNeeded(pSecDmn, false);
     if(wld_secDmn_isGrpMember(pSecDmn)) {
         return wld_secDmnGrp_stopMember(pSecDmn->secDmnGroup, pSecDmn);
@@ -240,7 +263,7 @@ swl_rc_ne wld_secDmn_stop(wld_secDmn_t* pSecDmn) {
 swl_rc_ne wld_secDmn_reload(wld_secDmn_t* pSecDmn) {
     ASSERT_NOT_NULL(pSecDmn, SWL_RC_INVALID_PARAM, ME, "NULL");
     ASSERT_NOT_NULL(pSecDmn->dmnProcess, SWL_RC_ERROR, ME, "NULL");
-    ASSERT_TRUE(wld_dmn_isRunning(pSecDmn->dmnProcess), SWL_RC_ERROR, ME, "not running");
+    ASSERT_TRUE(wld_dmn_isRunning(pSecDmn->dmnProcess), SWL_RC_INVALID_STATE, ME, "not running");
     wld_dmn_reloadDeamon(pSecDmn->dmnProcess);
     return SWL_RC_OK;
 }
@@ -248,7 +271,7 @@ swl_rc_ne wld_secDmn_reload(wld_secDmn_t* pSecDmn) {
 swl_rc_ne wld_secDmn_restart(wld_secDmn_t* pSecDmn) {
     ASSERT_NOT_NULL(pSecDmn, SWL_RC_INVALID_PARAM, ME, "NULL");
     ASSERT_NOT_NULL(pSecDmn->dmnProcess, SWL_RC_ERROR, ME, "NULL");
-    ASSERT_TRUE(wld_dmn_isRunning(pSecDmn->dmnProcess), SWL_RC_ERROR, ME, "not running");
+    ASSERT_TRUE(wld_dmn_isRunning(pSecDmn->dmnProcess), SWL_RC_INVALID_STATE, ME, "not running");
     wld_secDmn_setRestartNeeded(pSecDmn, false);
     if(wld_secDmn_isGrpMember(pSecDmn)) {
         return wld_secDmnGrp_restartMember(pSecDmn->secDmnGroup, pSecDmn);
@@ -320,6 +343,41 @@ bool wld_secDmn_hasAvailableCtrlIface(wld_secDmn_t* pSecDmn) {
     return (wld_wpaCtrlMngr_getFirstAvailableInterface(pSecDmn->wpaCtrlMngr) != NULL);
 }
 
+/**
+ * @brief return the wpactrl interface of the global socket used by the security daemon
+ *
+ * @param pSecDmn pointer to security daemon
+ *
+ * @return pointer global socket's wpactrl interface
+ */
+wld_wpaCtrlInterface_t* wld_secDmn_getGlobalCtrlIface(wld_secDmn_t* pSecDmn) {
+    ASSERTS_NOT_NULL(pSecDmn, NULL, ME, "NULL");
+    return wld_wpaCtrlGSock_getGIface(pSecDmn->glSk);
+}
+
+/**
+ * @brief check whether a security daemon has available global wpactrl interface
+ *
+ * @param pSecDmn pointer to security daemon
+ *
+ * @return bool true when the security daemon has existing global wpactrl interface
+ */
+bool wld_secDmn_hasGlobalCtrlIface(wld_secDmn_t* pSecDmn) {
+    return wld_wpaCtrlInterface_checkConnectionPath(wld_secDmn_getGlobalCtrlIface(pSecDmn));
+}
+
+/**
+ * @brief check whether a security daemon has connected global wpactrl interface
+ * (ie usable for cmds and events)
+ *
+ * @param pSecDmn pointer to security daemon
+ *
+ * @return bool true when the security daemon has connected global wpactrl interface
+ */
+bool wld_secDmn_hasReadyGlobalCtrlIface(wld_secDmn_t* pSecDmn) {
+    return wld_wpaCtrlInterface_isReady(wld_secDmn_getGlobalCtrlIface(pSecDmn));
+}
+
 wld_wpaCtrlMngr_t* wld_secDmn_getWpaCtrlMgr(wld_secDmn_t* pSecDmn) {
     ASSERTS_NOT_NULL(pSecDmn, NULL, ME, "NULL");
     return pSecDmn->wpaCtrlMngr;
@@ -362,6 +420,31 @@ swl_trl_e wld_secDmn_getCfgParamSupp(wld_secDmn_t* pSecDmn, const char* param) {
         }
     }
     return supp;
+}
+
+/*
+ * @brief get params with specific support, in a comma separated string list
+ *
+ * @param pSecDmn pointer to security daemon context
+ * @param outBuf[in/out] buffer to be filled with param names list
+ * @param outBuf[in] output buffer size
+ * @param supp[in] required support value
+ *
+ * @return count of matched params
+ */
+uint32_t wld_secDmn_getCfgParamsListBySuppVal(wld_secDmn_t* pSecDmn, char* outBuf, size_t outBufSize, swl_trl_e supp) {
+    uint32_t count = 0;
+    swl_str_copy(outBuf, outBufSize, NULL);
+    ASSERTS_NOT_NULL(pSecDmn, count, ME, "NULL");
+    swl_mapIt_t mapIt;
+    swl_map_for_each(mapIt, &pSecDmn->cfgParamSup) {
+        int32_t* pSupp = (int32_t*) swl_map_itValue(&mapIt);
+        if((pSupp != NULL) && (*pSupp == (int32_t) supp)) {
+            swl_strlst_cat(outBuf, outBufSize, ",", (const char*) swl_map_itKey(&mapIt));
+            count++;
+        }
+    }
+    return count;
 }
 
 uint32_t wld_secDmn_countCfgParamSuppAll(wld_secDmn_t* pSecDmn) {
@@ -424,6 +507,59 @@ swl_trl_e wld_secDmn_getCmdSupp(wld_secDmn_t* pSecDmn, const char* cmd) {
     return supp;
 }
 
+/*
+ * @brief learn command support by checking keyword in daemon cli help message
+ *
+ * @param[in] cmd cli command
+ * @param[in] args arguments to get help message
+ * @param[in] option keyword to be fetched in help message for cmd support deduction
+ * @param[in/out] pointer to support flag updated with supp val when command run is successful
+ *
+ * @return bool true when cmd support has been learned, false otherwise
+ */
+bool wld_secDmn_learnCmdSuppFromHelpMsg(const char* cmd, const char* args, const char* option, swl_trl_e* pSupp) {
+    swl_trl_e trl = pSupp ? *pSupp : SWL_TRL_UNKNOWN;
+    size_t maxMsgLen = wld_wpaCtrl_getMaxMsgLen();
+    char errBuf[maxMsgLen];
+    memset(errBuf, 0, sizeof(errBuf));
+    char outBuf[maxMsgLen];
+    memset(outBuf, 0, sizeof(outBuf));
+    swl_exec_result_t result;
+    memset(&result, 0, sizeof(swl_exec_result_t));
+    result.errBuf = errBuf;
+    result.errBufSize = sizeof(errBuf);
+    result.outBuf = outBuf;
+    result.outBufSize = sizeof(outBuf);
+    swl_rc_ne rc = SWL_EXEC_BUF_EXT(&result, (char*) cmd, (char*) args);
+    if((rc != SWL_RC_OK) || (result.exitInfo.isSignaled) || (result.exitInfo.exitStatus != 0)) {
+        SAH_TRACEZ_WARNING(ME, "fail to exec (%s %s) to check option (%s)", cmd, args, option);
+    } else {
+        trl = ((swl_str_find(errBuf, option) >= 0) || (swl_str_find(outBuf, option) >= 0));
+    }
+    bool ret = ((trl != SWL_TRL_UNKNOWN) && (!pSupp || (*pSupp != trl)));
+    W_SWL_SETPTR(pSupp, trl);
+    return ret;
+}
+
+/*
+ * @brief deduce command support by checking the execution retcode
+ *
+ * @param[in] cmd exec retcode
+ * @param[in/out] pointer to support flag, to be updated if still unknown
+ *
+ * @return true when cmd support has been learned, false otherwise
+ */
+bool wld_secDmn_deduceCmdSuppFromExecRc(swl_rc_ne rc, swl_trl_e* pSupp) {
+    swl_trl_e trl = pSupp ? *pSupp : SWL_TRL_UNKNOWN;
+    if((trl == SWL_TRL_UNKNOWN) &&
+       ((rc >= SWL_RC_ERROR) || (rc == SWL_RC_NOT_AVAILABLE) || (rc == SWL_RC_NOT_IMPLEMENTED))) {
+        trl = ((rc == SWL_RC_OK) || (rc == SWL_RC_NOT_AVAILABLE));
+    }
+    bool ret = ((trl != SWL_TRL_UNKNOWN) && (!pSupp || (*pSupp != trl)));
+    W_SWL_SETPTR(pSupp, trl);
+    return ret;
+}
+
 const char* wld_secDmn_getCtrlIfaceDirPath(wld_secDmn_t* pSecDmn) {
     ASSERTS_NOT_NULL(pSecDmn, "", ME, "NULL");
     return pSecDmn->ctrlIfaceDir;
@@ -448,6 +584,7 @@ swl_rc_ne wld_secDmn_addToGrp(wld_secDmn_t* pSecDmn, wld_secDmnGrp_t* pSecDmnGrp
         SAH_TRACEZ_WARNING(ME, "removing secDmn %p from current group %p, and restore using self proc", pSecDmn, pSecDmnGrp);
         wld_secDmnGrp_delMember(pSecDmnGrp, pSecDmn);
         pSecDmn->dmnProcess = pSecDmn->selfDmnProcess;
+        pSecDmn->glSk = pSecDmn->selfGlSk;
         return SWL_RC_OK;
     }
     if(pSecDmn->secDmnGroup != NULL) {
@@ -465,6 +602,7 @@ swl_rc_ne wld_secDmn_addToGrp(wld_secDmn_t* pSecDmn, wld_secDmnGrp_t* pSecDmnGrp
         wld_dmn_stopDeamon(pSecDmn->selfDmnProcess);
     }
     pSecDmn->dmnProcess = wld_secDmnGrp_getProc(pSecDmnGrp);
+    pSecDmn->glSk = wld_secDmnGrp_getGlSk(pSecDmnGrp);
     pSecDmn->secDmnGroup = pSecDmnGrp;
     wld_secDmn_setRestartNeeded(pSecDmn, false);
     return SWL_RC_OK;
@@ -486,6 +624,7 @@ swl_rc_ne wld_secDmn_delFromGrp(wld_secDmn_t* pSecDmn) {
     swl_rc_ne rc = wld_secDmnGrp_delMember(pSecDmn->secDmnGroup, pSecDmn);
     pSecDmn->secDmnGroup = NULL;
     pSecDmn->dmnProcess = pSecDmn->selfDmnProcess;
+    pSecDmn->glSk = pSecDmn->selfGlSk;
     wld_secDmn_setRestartNeeded(pSecDmn, false);
     return rc;
 }

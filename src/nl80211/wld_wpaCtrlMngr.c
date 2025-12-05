@@ -64,6 +64,7 @@
 #include "swl/swl_string.h"
 #include "wld_wpaCtrlMngr_priv.h"
 #include "wld_wpaCtrlInterface_priv.h"
+#include "wld_wpaCtrlGSock.h"
 #include "wld_ssid.h"
 #include <dirent.h>
 
@@ -93,9 +94,36 @@ static int s_filterNames(const struct dirent* pEntry) {
     return 1;
 }
 
+/**
+ * @brief return the wpactrl interface socket server directory
+ *
+ * @param pMgr pointer to wpactrl mngr context
+ *
+ * @return string full path of wpactrl interface socket server directory
+ */
+const char* wld_wpaCtrlMngr_getCtrlIfaceDirPath(wld_wpaCtrlMngr_t* pMgr) {
+    ASSERTS_NOT_NULL(pMgr, "", ME, "NULL");
+    wld_secDmn_t* pSecDmn = NULL;
+    if(((pSecDmn = pMgr->pSecDmn) != NULL) ||
+       ((pSecDmn = (wld_secDmn_t*) wld_secDmnGrp_getMemberByPos(pMgr->pSecDmnGrp, 0)) != NULL)) {
+        return wld_secDmn_getCtrlIfaceDirPath(pSecDmn);
+    }
+    return wld_wpaCtrlInterface_getConnectionDirPath(wld_wpaCtrlMngr_getInterface(pMgr, 0));
+}
+
+/**
+ * @brief check all wpactrl mngr related interfaces server sockets
+ * by fetching socket files in wpactrl server directory
+ * and mapping them to wpactrl interface
+ * (and establishing client connections when needed)
+ *
+ * @param pMgr pointer to wpactrl mngr context
+ *
+ * @return SWL_RC_OK on success, error code otherwise
+ */
 swl_rc_ne wld_wpaCtrlMngr_checkAllIfaces(wld_wpaCtrlMngr_t* pMgr) {
     ASSERTS_NOT_NULL(pMgr, SWL_RC_INVALID_PARAM, ME, "NULL");
-    const char* ctrlDirPath = wld_secDmn_getCtrlIfaceDirPath(pMgr->pSecDmn);
+    const char* ctrlDirPath = wld_wpaCtrlMngr_getCtrlIfaceDirPath(pMgr);
     ASSERT_STR(ctrlDirPath, SWL_RC_INVALID_STATE, ME, "no ctrl iface dir");
     struct dirent** namelist;
     int n = scandir(ctrlDirPath, &namelist, s_filterNames, alphasort);
@@ -104,9 +132,13 @@ swl_rc_ne wld_wpaCtrlMngr_checkAllIfaces(wld_wpaCtrlMngr_t* pMgr) {
         const char* sockName = namelist[i]->d_name;
         const char* nextSockName = (i + 1 < n) ? namelist[i + 1]->d_name : NULL;
         wld_wpaCtrlInterface_t* pIface = NULL;
-        if((pMgr->pSecDmn != NULL) && !swl_str_startsWith(nextSockName, sockName)) {
+        wld_wpaCtrlGSock_t* pGlSk = wld_wpaCtrlGSock_fetchByGName(sockName);
+        if(pGlSk != NULL) {
+            pIface = wld_wpaCtrlGSock_getGIface(pGlSk);
+        } else if((pMgr->pSecDmn != NULL) && !swl_str_startsWith(nextSockName, sockName)) {
             /*
              * only fetch linkSSID of effective wpaCtrl sockets, by excluding:
+             * - global socket
              * - redirection socket to main mld link
              *   (list is alpha sorted, so redirection has same prefix as next mld link sock name)
              */
@@ -114,7 +146,7 @@ swl_rc_ne wld_wpaCtrlMngr_checkAllIfaces(wld_wpaCtrlMngr_t* pMgr) {
             pIface = wld_ssid_getWpaCtrlIface(pSSID);
         }
         wld_wpaCtrlMngr_t* pCurrMgr = wld_wpaCtrlInterface_getMgr(pIface);
-        if((pCurrMgr != NULL) && (wld_secDmn_isRunning(pCurrMgr->pSecDmn))) {
+        if((pCurrMgr != NULL) && (wld_wpaCtrlMngr_isRunning(pCurrMgr))) {
             const char* currSockName = wld_wpaCtrlInterface_getConnectionSockName(pIface);
             if(!swl_str_matches(currSockName, sockName)) {
                 /*
@@ -136,7 +168,7 @@ swl_rc_ne wld_wpaCtrlMngr_checkAllIfaces(wld_wpaCtrlMngr_t* pMgr) {
                     }
                 }
             }
-            if((pCurrMgr == pMgr) && (!wld_wpaCtrlInterface_isReady(pIface))) {
+            if((!wld_wpaCtrlInterface_isReady(pIface)) && ((pCurrMgr == pMgr) || (pGlSk != NULL))) {
                 bool isEnabled = wld_wpaCtrlInterface_isEnabled(pIface);
                 wld_wpaCtrlInterface_setEnable(pIface, true);
                 if(!wld_wpaCtrlInterface_open(pIface)) {
@@ -193,7 +225,7 @@ static void s_reconnectMgrTimer(amxp_timer_t* timer, void* userdata) {
     ASSERT_TRUE(swl_rc_isOk(rc), , ME, "fail to check available wpactrl ifaces");
     wld_wpaCtrlInterface_t* pIfaceNotReady = wld_wpaCtrlMngr_getFirstNotReadyInterface(pMgr);
     const char* srvName = pIfaceNotReady ? wld_wpaCtrlInterface_getName(pIfaceNotReady) : "";
-    if(!wld_secDmn_isRunning(pMgr->pSecDmn)) {
+    if(!wld_wpaCtrlMngr_isRunning(pMgr)) {
         SAH_TRACEZ_ERROR(ME, "%s: daemon not started yet, no need to connect", srvName);
         //no need to retry, as long as sec daemon is not running
         pMgr->wpaCtrlConnectAttempts += MAX_CONNECTION_ATTEMPTS;
@@ -328,16 +360,83 @@ wld_wpaCtrlInterface_t* wld_wpaCtrlMngr_getInterfaceByName(const wld_wpaCtrlMngr
     return NULL;
 }
 
+/**
+ * @brief parse wpactrl global msg and identify the referenced interface
+ * The matching is strictly based on :
+ * - equality between interface name string and socket name
+ * - unique mld link socket having the interface name as prefix
+ *
+ * @param[in] pMgr pointer to wpa ctrl manager
+ * @param[in] msgData received message buffer
+ *
+ * @return pointer to referenced wpaCtrl interface when a match exists
+ *         NULL, otherwise.
+ */
+wld_wpaCtrlInterface_t* wld_wpaCtrlMngr_getEventRefIface(wld_wpaCtrlMngr_t* pMgr, const char* msgData) {
+    ASSERTS_NOT_NULL(pMgr, NULL, ME, "NULL");
+    wld_secDmnGrp_t* pSecDmnGrp = pMgr->pSecDmnGrp;
+    ASSERTS_NOT_NULL(pSecDmnGrp, NULL, ME, "NULL");
+    ASSERT_TRUE(swl_str_startsWith(msgData, "IFNAME="), NULL, ME, "invalid prefix");
+    char wpaCtrlIface[128] = {0};
+    ASSERT_TRUE(wld_wpaCtrl_getValueStr(msgData, "IFNAME", wpaCtrlIface, sizeof(wpaCtrlIface)) > 0, NULL, ME, "missing ifname");
+    char* pSep = strchr(wpaCtrlIface, ' ');
+    W_SWL_SETPTR(pSep, 0);
+    uint32_t nRefIfaces = 0;
+    wld_wpaCtrlInterface_t* pRefIface = NULL;
+    for(uint32_t i = 0; i < wld_secDmnGrp_getMembersCount(pSecDmnGrp); i++) {
+        wld_secDmn_t* pSecDmn = (wld_secDmn_t*) wld_secDmnGrp_getMemberByPos(pSecDmnGrp, i);
+        if(!pSecDmn || !pSecDmn->wpaCtrlMngr) {
+            continue;
+        }
+        wld_wpaCtrlMngr_t* pTmpMgr = pSecDmn->wpaCtrlMngr;
+        swl_unLiListIt_t it;
+        swl_unLiList_for_each(it, &pTmpMgr->ifaces) {
+            wld_wpaCtrlInterface_t* pTmpIface = *(swl_unLiList_data(&it, wld_wpaCtrlInterface_t * *));
+            const char* sockName = wld_wpaCtrlInterface_getConnectionSockName(pTmpIface);
+            if(swl_str_matches(sockName, wpaCtrlIface)) {
+                SAH_TRACEZ_INFO(ME, "wpaCtrl iface(%s) sock(%s) is matching IFNAME(%s) => gMsg (%s) can be redirected",
+                                pTmpIface->name, sockName, wpaCtrlIface, msgData);
+                return pTmpIface;
+            }
+            if(!swl_str_startsWith(sockName, wpaCtrlIface)) {
+                continue;
+            }
+            pSep = strstr(sockName, "_link");
+            if((pSep > sockName) && swl_str_nmatches(sockName, wpaCtrlIface, (pSep - sockName))) {
+                pRefIface = pTmpIface;
+                nRefIfaces++;
+            }
+        }
+    }
+    if(nRefIfaces == 1) {
+        const char* sockName = wld_wpaCtrlInterface_getConnectionSockName(pRefIface);
+        SAH_TRACEZ_INFO(ME, "One wpaCtrl iface(%s) sock(%s) is matching IFNAME(%s) => gMsg (%s) can be redirected",
+                        pRefIface->name, sockName, wpaCtrlIface, msgData);
+        return pRefIface;
+    }
+    if(nRefIfaces > 1) {
+        SAH_TRACEZ_INFO(ME, "Multi %d wpaCtrl ifaces are matching IFNAME(%s) => gMsg (%s) can not be redirected",
+                        nRefIfaces, wpaCtrlIface, msgData);
+    }
+    return NULL;
+}
+
 wld_wpaCtrlInterface_t* wld_wpaCtrlMngr_getFirstReadyInterface(const wld_wpaCtrlMngr_t* pMgr) {
     ASSERT_NOT_NULL(pMgr, NULL, ME, "NULL");
+    wld_wpaCtrlInterface_t* pFstIface = NULL;
+    uint64_t fstSkInode = 0;
     swl_unLiListIt_t it;
     swl_unLiList_for_each(it, &pMgr->ifaces) {
         wld_wpaCtrlInterface_t* pIface = *(swl_unLiList_data(&it, wld_wpaCtrlInterface_t * *));
         if(wld_wpaCtrlInterface_isReady(pIface)) {
-            return pIface;
+            uint64_t skInode = wld_wpaCtrlInterface_getConnectionInode(pIface);
+            if(!pFstIface || (skInode && (!fstSkInode || (skInode < fstSkInode)))) {
+                pFstIface = pIface;
+                fstSkInode = skInode;
+            }
         }
     }
-    return NULL;
+    return pFstIface;
 }
 
 wld_wpaCtrlInterface_t* wld_wpaCtrlMngr_getFirstNotReadyInterface(const wld_wpaCtrlMngr_t* pMgr) {
@@ -354,14 +453,20 @@ wld_wpaCtrlInterface_t* wld_wpaCtrlMngr_getFirstNotReadyInterface(const wld_wpaC
 
 wld_wpaCtrlInterface_t* wld_wpaCtrlMngr_getFirstAvailableInterface(const wld_wpaCtrlMngr_t* pMgr) {
     ASSERT_NOT_NULL(pMgr, NULL, ME, "NULL");
+    wld_wpaCtrlInterface_t* pFstIface = NULL;
+    uint64_t fstSkInode = 0;
     swl_unLiListIt_t it;
     swl_unLiList_for_each(it, &pMgr->ifaces) {
         wld_wpaCtrlInterface_t* pIface = *(swl_unLiList_data(&it, wld_wpaCtrlInterface_t * *));
         if(wld_wpaCtrlInterface_checkConnectionPath(pIface)) {
-            return pIface;
+            uint64_t skInode = wld_wpaCtrlInterface_getConnectionInode(pIface);
+            if(!pFstIface || (skInode && (!fstSkInode || (skInode < fstSkInode)))) {
+                pFstIface = pIface;
+                fstSkInode = skInode;
+            }
         }
     }
-    return NULL;
+    return pFstIface;
 }
 
 wld_wpaCtrlInterface_t* wld_wpaCtrlMngr_getDefaultInterface(const wld_wpaCtrlMngr_t* pMgr) {
@@ -406,6 +511,52 @@ wld_secDmn_t* wld_wpaCtrlMngr_getSecDmn(const wld_wpaCtrlMngr_t* pMgr) {
     return pMgr->pSecDmn;
 }
 
+/**
+ * @brief set the secDmn group relative to wpactrl mngr
+ *
+ * @param pMgr pointer to wpactrl mngr context
+ * @param pSecDmnGrp pointer to security daemon group
+ *
+ * @return bool true when the set is done successfully
+ *              false otherwise
+ */
+bool wld_wpaCtrlMngr_setSecDmnGrp(wld_wpaCtrlMngr_t* pMgr, wld_secDmnGrp_t* pSecDmnGrp) {
+    ASSERTS_NOT_NULL(pMgr, false, ME, "NULL");
+    pMgr->pSecDmnGrp = pSecDmnGrp;
+    return true;
+}
+
+/**
+ * @brief get the current secDmn group relative to wpactrl mngr
+ *
+ * @param pMgr pointer to wpactrl mngr context
+ *
+ * @return pointer to security daemon group
+ */
+wld_secDmnGrp_t* wld_wpaCtrlMngr_getSecDmnGrp(const wld_wpaCtrlMngr_t* pMgr) {
+    ASSERTS_NOT_NULL(pMgr, NULL, ME, "NULL");
+    return pMgr->pSecDmnGrp ? : wld_secDmn_getGrp(pMgr->pSecDmn);
+}
+
+/**
+ * @brief return whether the wpactrl mngr is running through
+ * a daemon process of relative security daemon or relative security daemon group
+ *
+ * @param pMgr pointer to wpactrl mngr context
+ *
+ * @return bool true when wpactrl mngr is used by a running security daemon process
+ */
+bool wld_wpaCtrlMngr_isRunning(const wld_wpaCtrlMngr_t* pMgr) {
+    ASSERTS_NOT_NULL(pMgr, false, ME, "NULL");
+    if(pMgr->pSecDmn) {
+        return wld_secDmn_isRunning(pMgr->pSecDmn);
+    }
+    if(pMgr->pSecDmnGrp) {
+        return wld_secDmnGrp_isRunning(pMgr->pSecDmnGrp);
+    }
+    return false;
+}
+
 wld_wpaCtrlInterface_t* wld_wpaCtrlMngr_getFirstInterface(const wld_wpaCtrlMngr_t* pMgr) {
     return wld_wpaCtrlMngr_getInterface(pMgr, 0);
 }
@@ -447,8 +598,8 @@ bool wld_wpaCtrlMngr_isReady(wld_wpaCtrlMngr_t* pMgr) {
  *         false, otherwise.
  */
 bool wld_wpaCtrlMngr_isConnected(wld_wpaCtrlMngr_t* pMgr) {
-    ASSERT_NOT_NULL(pMgr, false, ME, "NULL");
-    ASSERTS_TRUE(wld_secDmn_isRunning(pMgr->pSecDmn), false, ME, "No running server");
+    ASSERTS_NOT_NULL(pMgr, false, ME, "NULL");
+    ASSERTS_TRUE(wld_wpaCtrlMngr_isRunning(pMgr), false, ME, "No running server");
     wld_wpaCtrlInterface_t* ifaceReady = wld_wpaCtrlMngr_getFirstReadyInterface(pMgr);
     ASSERTS_NOT_NULL(ifaceReady, false, ME, "no iface Ready");
     return true;
@@ -466,6 +617,23 @@ bool wld_wpaCtrlMngr_connect(wld_wpaCtrlMngr_t* pMgr) {
     ASSERT_NOT_NULL(pMgr, false, ME, "NULL");
     ASSERTI_FALSE(wld_wpaCtrlMngr_isConnected(pMgr), true, ME, "already connected");
     amxp_timer_start(pMgr->connectTimer, FIRST_DELAY_MS);
+    return true;
+}
+
+/**
+ * @brief resume connecting to wpa_ctrl server
+ *
+ * @param[in] pMgr pointer to wpa ctrl manager
+ * @param[in] delayMs optional delay to start connection tries
+ *
+ * @return true if connection is started or already established,
+ *         false otherwise.
+ */
+bool wld_wpaCtrlMngr_resumeConnect(wld_wpaCtrlMngr_t* pMgr, uint32_t delayMs) {
+    ASSERT_NOT_NULL(pMgr, false, ME, "NULL");
+    ASSERTS_TRUE(wld_wpaCtrlMngr_isRunning(pMgr), false, ME, "No running server");
+    ASSERTI_FALSE(wld_wpaCtrlMngr_isReady(pMgr), true, ME, "already connected");
+    amxp_timer_start(pMgr->connectTimer, delayMs);
     return true;
 }
 
@@ -503,6 +671,9 @@ bool wld_wpaCtrlMngr_disconnect(wld_wpaCtrlMngr_t* pMgr) {
     swl_unLiList_for_each(it, &pMgr->ifaces) {
         wld_wpaCtrlInterface_t* pIface = *(swl_unLiList_data(&it, wld_wpaCtrlInterface_t * *));
         wld_wpaCtrlInterface_reset(pIface);
+    }
+    if(pMgr->pSecDmn != NULL) {
+        wld_wpaCtrlGSock_disconnectIfUnused(pMgr->pSecDmn->glSk);
     }
     return true;
 }
