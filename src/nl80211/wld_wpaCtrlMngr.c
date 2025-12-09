@@ -378,9 +378,12 @@ wld_wpaCtrlInterface_t* wld_wpaCtrlMngr_getEventRefIface(wld_wpaCtrlMngr_t* pMgr
     ASSERTS_NOT_NULL(pMgr, NULL, ME, "NULL");
     wld_secDmnGrp_t* pSecDmnGrp = pMgr->pSecDmnGrp;
     ASSERTS_NOT_NULL(pSecDmnGrp, NULL, ME, "NULL");
-    ASSERT_TRUE(swl_str_startsWith(msgData, "IFNAME="), NULL, ME, "invalid prefix");
     char wpaCtrlIface[128] = {0};
-    ASSERT_TRUE(wld_wpaCtrl_getValueStr(msgData, "IFNAME", wpaCtrlIface, sizeof(wpaCtrlIface)) > 0, NULL, ME, "missing ifname");
+    if(!swl_str_startsWith(msgData, "IFNAME=") ||
+       (wld_wpaCtrl_getValueStr(msgData, "IFNAME", wpaCtrlIface, sizeof(wpaCtrlIface) - 1) <= 0)) {
+        SAH_TRACEZ_INFO(ME, "missing referenced ifname");
+        return NULL;
+    }
     char* pSep = strchr(wpaCtrlIface, ' ');
     W_SWL_SETPTR(pSep, 0);
     uint32_t nRefIfaces = 0;
