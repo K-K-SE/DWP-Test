@@ -772,6 +772,13 @@ wld_nl80211_state_t* wld_nl80211_newState() {
     setsockopt(fd, SOL_NETLINK,
                NETLINK_CAP_ACK, &opt, sizeof(opt));
 
+    /* try to set NETLINK_LISTEN_ALL_NSID to 1 for namespace-aware communication */
+    opt = TRUE;
+    if(setsockopt(fd, SOL_NETLINK, NETLINK_LISTEN_ALL_NSID, &opt, sizeof(opt)) < 0) {
+        SAH_TRACEZ_INFO(ME, "NETLINK_LISTEN_ALL_NSID not supported (errno:%d:%s) - namespace features limited",
+                        errno, strerror(errno));
+    }
+
     int ret = amxo_connection_add(get_wld_plugin_parser(), fd, s_readHandler, "readHandler", AMXO_CUSTOM, state);
     if(ret != 0) {
         SAH_TRACEZ_ERROR(ME, "amxo_connection_add() failed");
