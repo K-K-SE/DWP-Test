@@ -46,6 +46,7 @@ install: all
 	$(INSTALL) -D -p -m 0755 scripts/wld.sh $(DEST)$(LIBDIR)/wld/wld.sh
 	$(INSTALL) -D -p -m 0644 odl/wld.odl $(DEST)/etc/amx/wld/wld.odl
 	$(INSTALL) -D -p -m 0644 odl/wld_definitions.odl $(DEST)/etc/amx/wld/wld_definitions.odl
+	$(INSTALL) -D -p -m 0644 odl/wld_upc.odl $(DEST)/etc/amx/wld/wld_upc.odl
 	$(INSTALL) -D -p -m 0644 odl/wld_radio.odl $(DEST)/etc/amx/wld/wld_radio.odl
 	$(INSTALL) -D -p -m 0644 odl/wld_ssid.odl $(DEST)/etc/amx/wld/wld_ssid.odl
 	$(INSTALL) -D -p -m 0644 odl/wld_accesspoint.odl $(DEST)/etc/amx/wld/wld_accesspoint.odl
@@ -95,6 +96,7 @@ package: all
 	$(INSTALL) -D -p -m 0755 scripts/wld.sh $(PKGDIR)$(LIBDIR)/wld/wld.sh
 	$(INSTALL) -D -p -m 0644 odl/wld.odl $(PKGDIR)/etc/amx/wld/wld.odl
 	$(INSTALL) -D -p -m 0644 odl/wld_definitions.odl $(PKGDIR)/etc/amx/wld/wld_definitions.odl
+	$(INSTALL) -D -p -m 0644 odl/wld_upc.odl $(PKGDIR)/etc/amx/wld/wld_upc.odl
 	$(INSTALL) -D -p -m 0644 odl/wld_radio.odl $(PKGDIR)/etc/amx/wld/wld_radio.odl
 	$(INSTALL) -D -p -m 0644 odl/wld_ssid.odl $(PKGDIR)/etc/amx/wld/wld_ssid.odl
 	$(INSTALL) -D -p -m 0644 odl/wld_accesspoint.odl $(PKGDIR)/etc/amx/wld/wld_accesspoint.odl
@@ -146,6 +148,7 @@ doc:
 
 	$(eval ODLFILES += odl/wld.odl)
 	$(eval ODLFILES += odl/wld_definitions.odl)
+	$(eval ODLFILES += odl/wld_upc.odl)
 	$(eval ODLFILES += odl/wld_radio.odl)
 	$(eval ODLFILES += odl/wld_ssid.odl)
 	$(eval ODLFILES += odl/wld_accesspoint.odl)

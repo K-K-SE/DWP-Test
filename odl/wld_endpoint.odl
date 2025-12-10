@@ -190,7 +190,6 @@
 		%persistent string ProfileReference {
 			on action write call set_object_ref_simple;
 			default "";
-			userflags %upc;
 		}
 		/** The value MUST be the path name of a row in the SSID table.
 		 *  If the referenced object is deleted, the parameter value
@@ -505,9 +504,7 @@
 			 *  instance supports a different SSID and/or different
 			 *  security configuration, this parameter can be used to
 			 *  control which of the instances are currently enabled.</p>*/
-			%persistent bool Enable{
-			   userflags %upc;
-			}
+			%persistent bool Enable;
 			/**  Indicates the status of this Profile. Enumeration of:
 			*   <ul>
 			*     <li> Active </li>
@@ -528,16 +525,12 @@
 			 *  provides a mechanism for an ACS to label this instance for
 			 *  future reference. An initial unique value MUST be assigned
 			 *  when the CPE creates an instance of this object.*/
-			%persistent %unique %key string Alias{
-			   userflags %upc;
-			}
+			%persistent %unique %key string Alias;
 			/** The profile identifier in use by the connection. The SSID is
 			 *  an identifier that is attached to packets sent over the
 			 *  wireless LAN that functions as an ID for joining a
 			 *  particular radio network (BSS).*/
-			%persistent string SSID{
-			   userflags %upc;
-			}
+			%persistent string SSID;
 			/**
 			 * Specify the MAC address of the AccessPoint to connect to
 			 */
@@ -548,9 +541,7 @@
 			 *  from the user, describing the location of the profile. For
 			 *  example: "Home", "Office", "Neighbor House", "Airport",
 			 *  etc. An empty string is also valid.*/
-			%persistent string Location{
-			   userflags %upc;
-			}
+			%persistent string Location;
 			/** The profile Priority defines one of the criteria used by the
 			 *  End Point to automatically select the "best" AP when several
 			 *  APs with known profiles are simultaneously available for
@@ -563,7 +554,6 @@
 			%persistent uint32 Priority{
 				on action validate call check_range { min = 0, max = 255 };
 				default 0;
-				userflags %upc;
 			}
 
 			/** This object contains security related parameters that apply
@@ -581,7 +571,6 @@
 							"WPA-Enterprise","WPA2-Enterprise","WPA-WPA2-Enterprise",
 							"WPA3-Enterprise","WPA2-WPA3-Enterprise"];
 					default "None";
-					userflags %upc;
 				}
 
 				/** A WEP key expressed as a hexadecimal string.
@@ -600,9 +589,7 @@
 				 *  the PreSharedKey directly (the result of doing this is
 				 *  undefined). When read, this parameter returns an empty
 				 *  string, regardless of the actual value.*/
-				%persistent string PreSharedKey{
-				   userflags %upc;
-				}
+				%persistent string PreSharedKey;
 				
 				/** 
 				 * A passphrase from which the PreSharedKey  is to be
@@ -617,9 +604,7 @@
 				 * string, regardless of the actual value.
 				 * KeyPassPhrase should be between 8 and 63 ascii characters for normal keys,
 				 * or 256 bit secret, entered as a 64 characters hex key.*/
-				%persistent string KeyPassPhrase{
-				   userflags %upc;
-				}
+				%persistent string KeyPassPhrase;
 
 				/** A passphrase for WPA3-Personal or WPA3-Personal-Transition
 			         *  security modes.
@@ -630,9 +615,7 @@
 			         *  When read, this parameter returns an empty string, regardless of
 			         *  the actual value.
 			         */
-				%persistent string SAEPassphrase{
-				   userflags %upc;
-				}
+				%persistent string SAEPassphrase;
 
 				/** Management Frame Protection configuration applicable when ModeEnabled is set
 				 * to WPA2-Personal or WPA2-Enterprise. Enumeration of:

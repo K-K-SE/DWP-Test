@@ -668,7 +668,6 @@ define probelist_t{
 		 */
 		%persistent string OperatingStandards = "auto" {
 			on action validate call wld_rad_validateOperatingStandards_pvf;
-			userflags %upc;
 		}
 
 		/**
@@ -755,7 +754,6 @@ define probelist_t{
 		 */
 		%persistent bool AutoChannelEnable{
 			default false;
-			userflags %upc;
 		}
 
 		/**
@@ -784,7 +782,6 @@ define probelist_t{
 		%persistent uint32 Channel {
 			on action validate call check_maximum 255;
 			on action validate call wld_rad_validateChannel_pvf;
-			userflags %upc;
 		}
 
 		/**
@@ -834,7 +831,6 @@ define probelist_t{
 			on action validate call check_enum ["20MHz","40MHz","80MHz","160MHz","80+80MHz","320MHz-1","320MHz-2","Auto"];
 			on action validate call wld_rad_validateOperatingChannelBandwidth_pvf;
 			default "Auto";
-			userflags %upc;
 		}
 
 		/**
@@ -961,7 +957,6 @@ define probelist_t{
 		%persistent int32 TransmitPower = -1 {
 			on action validate call check_range { min = -1, max = 100 };
 			on action validate call wld_rad_validateTxPower_pvf;
-			userflags %upc;
 		}
 
 		/**
@@ -1947,7 +1942,6 @@ define probelist_t{
 		/** Enables or Disables the radio */
 		%persistent bool Enable{
 			default false;
-			userflags %upc;
 		}
 
 		/**
