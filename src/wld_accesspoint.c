@@ -2470,6 +2470,11 @@ bool wld_vap_cleanup_stationlist(T_AccessPoint* pAP) {
             continue;
         }
 
+        if(inactiveSta->wdsIntf != NULL) {
+            SAH_TRACEZ_WARNING(ME, "skip sta(%s) with wds interface attached", inactiveSta->Name);
+            continue;
+        }
+
         SAH_TRACEZ_INFO(ME, "Destroying oldest failed-auth entry (%s) out of %d",
                         inactiveSta->Name,
                         inactiveStaCount);
