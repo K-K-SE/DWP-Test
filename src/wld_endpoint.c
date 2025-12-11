@@ -656,6 +656,9 @@ static void s_deinitEP(T_EndPoint* pEP) {
     wld_tinyRoam_cleanup(pEP);
     amxp_timer_delete(&pEP->reconnectTimer);
     pEP->reconnectTimer = NULL;
+    amxp_timer_delete(&pEP->wpaSuppTimer);
+    pEP->wpaSuppTimer = NULL;
+    pEP->wpaSuppStartingAttempts = 0;
     SAH_TRACEZ_OUT(ME);
 }
 

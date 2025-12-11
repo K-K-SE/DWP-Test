@@ -2149,6 +2149,9 @@ struct S_EndPoint {
     uint64_t wDevId;                          /* nl80211 wireless device id */
     T_EndPointStats stats;
     swla_dm_objActionReadCtx_t onActionReadCtx;
+
+    amxp_timer_t* wpaSuppTimer;               /* Timer to wait for hostapd shutdown before starting wpa_supplicant */
+    uint8_t wpaSuppStartingAttempts;          /* Number of attempts to wait for hostapd shutdown */
 };
 
 typedef struct {
