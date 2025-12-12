@@ -80,6 +80,7 @@
 #include "wld_eventing.h"
 #include "wld_chanmgt.h"
 #include "wld_bStaMld.h"
+#include "wld_apMld.h"
 #include "Utils/wld_autoCommitMgr.h"
 #include "wld_nl80211_types.h"
 #include "Features/wld_persist.h"
@@ -271,6 +272,7 @@ vendor_t* wld_registerVendor(const char* name, T_CWLD_FUNC_TABLE* fta) {
     wld_dmnMgt_initDmnExecInfo(&vendor->globalHostapd);
     wld_mld_initMgr(&vendor->pMldMgr);
     wld_bStaMld_init();
+    wld_apMld_init();
     amxc_llist_append(&vendors, &vendor->it);
 
     wld_functionTable_init(vendor, fta);

@@ -183,6 +183,8 @@ wld_mldLink_t* wld_mld_firstUsableNeighLinkByFreq(wld_mldLink_t* pLink);
 wld_mldLink_t* wld_mld_firstNeighLink(wld_mldLink_t* pLink);
 wld_mldLink_t* wld_mld_nextNeighLink(wld_mldLink_t* pLink);
 
+void wld_mld_getConfigFromObject(amxd_object_t* object, wld_mldCfg_t* cfg);
+
 /**
  * @brief Retrieve MLD structure by type and unit number
  *

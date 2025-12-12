@@ -77,6 +77,7 @@
 #include "swl/swl_string.h"
 #include "swl/swl_common.h"
 #include "swl/swl_assert.h"
+#include "wld_apMld.h"
 #include "Utils/wld_autoCommitMgr.h"
 #include "wld/Utils/wld_autoNeighAdd.h"
 #include "wld_linuxIfUtils.h"
@@ -896,6 +897,8 @@ void wld_ssid_setMLDLinkID(T_SSID* pSSID, int16_t mldLinkId) {
         wld_ssid_resetMloStats(pSSID);
     }
     pSSID->mldLinkId = mldLinkId;
+
+    wld_apMld_update();
 
     swla_delayExec_add((swla_delayExecFun_cbf) s_commitMLDLinkId, pSSID->pBus);
 }

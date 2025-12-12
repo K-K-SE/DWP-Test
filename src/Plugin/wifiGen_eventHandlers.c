@@ -1335,8 +1335,9 @@ static void s_stationDisconnectedEvt(void* pRef, char* ifName, swl_macBin_t* bBs
         (pEP->connectionStatus == EPCS_CONNECTED))) {
         wld_epError_e epErr = s_getEpErrFromDeauthReason(reason) ? : pEP->error;
         wld_endpoint_setConnectionStatus(pEP, wld_endpoint_connStatusFromEpError(epErr), epErr);
-        CALL_MGR_I_EXT(pEP->wpaCtrlInterface, fSyncOnEpDisconnected, false);
     }
+
+    CALL_MGR_I_EXT(pEP->wpaCtrlInterface, fSyncOnEpDisconnected, false);
 }
 
 static void s_stationAssociatedEvt(void* pRef, char* ifName, swl_macBin_t* bBssidMac, swl_IEEE80211deauthReason_ne reason _UNUSED) {
@@ -1415,9 +1416,7 @@ static void s_stationConnectedEvt(void* pRef, char* ifName, swl_macBin_t* bBssid
             continue;
         }
 
-        if(!wld_mld_isLinkUsable(pNgLink)
-           || !wld_ssid_hasValidMLDLinkID(pNgSSID)
-           || (pNgSSID->mldRole != SWL_MLO_ROLE_AUXILIARY)) {
+        if(!wld_mld_isLinkUsable(pNgLink)) {
             continue;
         }
 

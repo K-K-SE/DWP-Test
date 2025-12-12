@@ -86,7 +86,6 @@ static amxd_object_t* s_mldIdExists(int32_t mldId) {
 
 static swl_rc_ne s_createDmInstance(wld_mld_t* pMld) {
     ASSERTS_NOT_NULL(pMld, SWL_RC_INVALID_PARAM, ME, "NULL");
-    ASSERTI_NULL(pMld->object, SWL_RC_ERROR, ME, "Instance exists");
     amxd_object_t* bSTAMLDTemplate = amxd_object_get(get_wld_object(), "bSTAMLD");
     ASSERTS_NOT_NULL(bSTAMLDTemplate, SWL_RC_ERROR, ME, "No template");
     amxd_object_t* mldObject = s_mldIdExists(pMld->unit);
@@ -95,6 +94,7 @@ static swl_rc_ne s_createDmInstance(wld_mld_t* pMld) {
     if(mldObject != NULL) {
         pMld->object = mldObject;
         pMld->object->priv = pMld;
+        wld_mld_getConfigFromObject(amxd_object_findf(mldObject, "bSTAMLDConfig"), &pMld->Cfg);
         return SWL_RC_OK;
     }
 
@@ -218,7 +218,7 @@ void wld_bStaMld_init() {
 
 static void s_setEMLMREnabled_pwf(void* priv _UNUSED, amxd_object_t* object, amxd_param_t* param _UNUSED, const amxc_var_t* const newValue) {
     amxd_object_t* mldObj = amxd_object_get_parent(object);
-    ASSERT_NOT_NULL(mldObj, , ME, "NULL");
+    ASSERTS_NOT_NULL(mldObj, , ME, "NULL");
     wld_mld_t* pMld = (wld_mld_t*) mldObj->priv;
     ASSERT_NOT_NULL(pMld, , ME, "NULL");
     swl_trl_e newEnable = swl_trl_fromInt(amxc_var_get_const_int8_t(newValue));
@@ -227,7 +227,7 @@ static void s_setEMLMREnabled_pwf(void* priv _UNUSED, amxd_object_t* object, amx
 
 static void s_setEMLSREnabled_pwf(void* priv _UNUSED, amxd_object_t* object, amxd_param_t* param _UNUSED, const amxc_var_t* const newValue) {
     amxd_object_t* mldObj = amxd_object_get_parent(object);
-    ASSERT_NOT_NULL(mldObj, , ME, "NULL");
+    ASSERTS_NOT_NULL(mldObj, , ME, "NULL");
     wld_mld_t* pMld = (wld_mld_t*) mldObj->priv;
     ASSERT_NOT_NULL(pMld, , ME, "NULL");
     swl_trl_e newEnable = swl_trl_fromInt(amxc_var_get_const_int8_t(newValue));
@@ -236,7 +236,7 @@ static void s_setEMLSREnabled_pwf(void* priv _UNUSED, amxd_object_t* object, amx
 
 static void s_setSTREnabled_pwf(void* priv _UNUSED, amxd_object_t* object, amxd_param_t* param _UNUSED, const amxc_var_t* const newValue) {
     amxd_object_t* mldObj = amxd_object_get_parent(object);
-    ASSERT_NOT_NULL(mldObj, , ME, "NULL");
+    ASSERTS_NOT_NULL(mldObj, , ME, "NULL");
     wld_mld_t* pMld = (wld_mld_t*) mldObj->priv;
     ASSERT_NOT_NULL(pMld, , ME, "NULL");
     swl_trl_e newEnable = swl_trl_fromInt(amxc_var_get_const_int8_t(newValue));
@@ -245,7 +245,7 @@ static void s_setSTREnabled_pwf(void* priv _UNUSED, amxd_object_t* object, amxd_
 
 static void s_setNSTREnabled_pwf(void* priv _UNUSED, amxd_object_t* object, amxd_param_t* param _UNUSED, const amxc_var_t* const newValue) {
     amxd_object_t* mldObj = amxd_object_get_parent(object);
-    ASSERT_NOT_NULL(mldObj, , ME, "NULL");
+    ASSERTS_NOT_NULL(mldObj, , ME, "NULL");
     wld_mld_t* pMld = (wld_mld_t*) mldObj->priv;
     ASSERT_NOT_NULL(pMld, , ME, "NULL");
     swl_trl_e newEnable = swl_trl_fromInt(amxc_var_get_const_int8_t(newValue));

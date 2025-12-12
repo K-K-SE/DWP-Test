@@ -98,7 +98,7 @@
 			 * Multi-Link Operation (MLO) configuration of the Access Point Multi-Link Device (AP MLD)
              */
 			%persistent object APMLDConfig {
-				on event "*" call wld_ap_setMLDConfig_ocf;
+				on event "*" call wld_apMld_setConf_ocf;
 
 				/**
 				 * Configure if the Enhanced Multi-Link Multi-Radio (EMLMR) operation is enabled on this AP MLD.
@@ -150,20 +150,20 @@
 			/**
 			 * The Access Points (APs) affiliated to the AP MLD.
 			 */
-			%persistent object AffiliatedAP[] {
+			%read-only object AffiliatedAP[] {
 				counted with AffiliatedAPNumberOfEntries;
 
 				/**
 				 * [MACAddress] The BSSID of the affiliated AP.
 				 */
-				%persistent %read-only string BSSID {
+				%read-only string BSSID {
 					default "";
 				}
 
 				/**
 				 * The Link ID assigned to this affiliated AP
 				 */
-				%persistent %read-only int8 LinkID;
+				%read-only int8 LinkID;
 
 				/**
 				 * The stats of each affiliated AP
