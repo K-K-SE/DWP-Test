@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.36.5 - 2025-12-12(14:11:52 +0000)
+
+### Other
+
+- : Make netlink namespace aware
+
 ## Release sah-next_v7.36.4 - 2025-12-12(09:44:08 +0000)
 
 ### Other
