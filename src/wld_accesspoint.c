@@ -863,12 +863,25 @@ void SyncData_AP2OBJ(amxd_object_t* object, T_AccessPoint* pAP, int set) {
             free(currSsidRef);
         }
         amxd_trans_set_cstring_t(&trans, "SSIDReference", TBuf);
+
         TBuf[0] = 0;
-        if(pAP->pRadio) {
-            char* path = amxd_object_get_path(pAP->pRadio->pBus, AMXD_OBJECT_NAMED);
-            swl_str_copy(TBuf, sizeof(TBuf), path);
-            free(path);
+        char* ssidRef = amxd_object_get_cstring_t(pAP->pBus, "SSIDReference", NULL);
+        if(ssidRef && !swl_str_isEmpty(ssidRef)) {
+            amxd_object_t* ssidObj = swla_object_getReferenceObject(get_wld_object(), ssidRef);
+            if(ssidObj) {
+                char* lowerLayers = amxd_object_get_cstring_t(ssidObj, "LowerLayers", NULL);
+                if(lowerLayers) {
+                    if(pAP->pRadio) {
+                        wld_util_getRealReferencePath(TBuf, sizeof(TBuf), lowerLayers, pAP->pRadio->pBus);
+                    } else {
+                        swl_str_copy(TBuf, sizeof(TBuf), lowerLayers);
+                    }
+                    free(lowerLayers);
+                }
+            }
+            free(ssidRef);
         }
+
         amxd_trans_set_cstring_t(&trans, "RadioReference", TBuf);
 
         amxd_trans_set_int32_t(&trans, "RetryLimit", pAP->retryLimit);
