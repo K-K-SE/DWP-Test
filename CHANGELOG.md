@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.36.6 - 2025-12-15(11:45:30 +0000)
+
+### Other
+
+- : MLD link is not found under the correct interface after configuring hostapd MLO.
+
 ## Release sah-next_v7.36.5 - 2025-12-12(14:11:52 +0000)
 
 ### Other
