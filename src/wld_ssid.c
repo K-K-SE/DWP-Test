@@ -862,7 +862,7 @@ static void s_commitMLDLinkId(amxd_object_t* ssidObj) {
     ASSERTS_NOT_NULL(ssidObj, , ME, "NULL");
     T_SSID* pSSID = s_findSsid(ssidObj);
     ASSERTS_NOT_NULL(pSSID, , ME, "NULL");
-    swl_typeUInt32_commitObjectParam(ssidObj, "MLDLinkID", pSSID->mldLinkId);
+    swl_typeInt16_commitObjectParam(ssidObj, "MLDLinkID", pSSID->mldLinkId);
 }
 
 void wld_ssid_setMLDLinkID(T_SSID* pSSID, int16_t mldLinkId) {

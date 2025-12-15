@@ -234,6 +234,7 @@ static void s_deinitMld(wld_mld_t* pMld);
 static wld_mldLink_t* s_takeLink(wld_mldLink_t* pLink) {
     ASSERTS_NOT_NULL(pLink, NULL, ME, "NULL");
     wld_mld_t* pMld = pLink->pMld;
+    wld_ssid_setMLDLinkID(pLink->pSSID, NO_LINK_ID);
     wld_mld_resetLinkId(pLink);
     amxc_llist_it_take(&pLink->it);
     pLink->configured = false;
@@ -243,10 +244,10 @@ static wld_mldLink_t* s_takeLink(wld_mldLink_t* pLink) {
         if(amxc_llist_is_empty(&pMld->links)) {
             wld_mldGroup_t* pGroup = pMld->pGroup;
             uint8_t unit = pMld->unit;
-            s_deinitMld(pMld);
             if(pGroup != NULL) {
                 s_sendChangeEvent(WLD_MLD_EVT_DEL, pGroup->type, unit, pLink->pSSID);
             }
+            s_deinitMld(pMld);
         }
     }
     return pLink;
@@ -401,7 +402,8 @@ wld_mldLink_t* wld_mld_getNeighLinkByMacAddress(wld_mldLink_t* pLink, swl_macBin
 
 swl_rc_ne wld_mld_setPrimaryLink(wld_mldLink_t* pLink) {
     ASSERTS_NOT_NULL(pLink, SWL_RC_INVALID_PARAM, ME, "NULL");
-    ASSERT_TRUE(wld_mld_isLinkEnabled(pLink), SWL_RC_ERROR, ME, "disabled link %s can not be set as primary", s_getLinkName(pLink));
+    ASSERTI_TRUE(wld_mld_isLinkEnabled(pLink), SWL_RC_INVALID_STATE, ME, "disabled link %s can not be set as primary", s_getLinkName(pLink));
+    ASSERTI_TRUE(wld_mld_isLinkConfigured(pLink), SWL_RC_INVALID_STATE, ME, "unconfigured link %s can not be set as primary", s_getLinkName(pLink));
     wld_mld_t* pMld = pLink->pMld;
     ASSERT_NOT_NULL(pMld, SWL_RC_ERROR, ME, "NULL");
     SAH_TRACEZ_INFO(ME, "set primary link %s of mld unit %d",
