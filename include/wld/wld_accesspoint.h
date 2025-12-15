@@ -185,5 +185,4 @@ bool wld_ap_isEnabledWithRef(T_AccessPoint* pAP);
 bool wld_ap_hasStackEnabled(T_AccessPoint* pAP);
 swl_rc_ne wld_ap_applyEnable(T_AccessPoint* pAP, bool combEnable, bool enable);
 
-void wld_ap_updateMld(T_SSID* pSSID);
 #endif /* __WLD_ACCESSPOINT_H__ */
