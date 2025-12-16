@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.36.7 - 2025-12-16(13:27:26 +0000)
+
+### Other
+
+- : missed action when multiple mld change are set
+
 ## Release sah-next_v7.36.6 - 2025-12-15(11:45:30 +0000)
 
 ### Other
