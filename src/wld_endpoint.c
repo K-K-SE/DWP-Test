@@ -648,6 +648,10 @@ static void s_setDefaults(T_EndPoint* pEP, const char* endpointname) {
     if(pEP->pFA->mfn_misc_has_support(pEP->pRadio, NULL, "OWE", 0)) {
         pEP->secModesSupported |= M_SWL_SECURITY_APMODE_OWE;
     }
+
+    pEP->multiAPProfile = MULTIAP_NOT_SUPPORTED;
+    pEP->peerMultiAPProfile = MULTIAP_NOT_SUPPORTED;
+    pEP->multiAPVlanId = 0;
 }
 
 static void s_sendChangeEvent(T_EndPoint* pEP, wld_ep_changeEvent_e changeType, void* data) {
@@ -1840,7 +1844,7 @@ static void s_setProfileStatus(T_EndPointProfile* profile) {
 /**
  * @brief s_setMultiApInfo
  *
- * Sets the MultiAPProfile and MultiAPVlanId fields of the endpoint in the datamodel.
+ * Sets the MultiAPProfile, PeerMultiAPProfile and MultiAPVlanId fields of the endpoint in the datamodel.
  *
  * @param pEP The endpoint
  */
@@ -1850,8 +1854,10 @@ static void s_setMultiApInfo(T_EndPoint* pEP) {
 
     /* on disconnection, vlan is no more relevant */
     if(pEP->connectionStatus != EPCS_CONNECTED) {
+        pEP->peerMultiAPProfile = MULTIAP_NOT_SUPPORTED;
         pEP->multiAPVlanId = 0;
     }
+    swl_typeUInt8_commitObjectParam(pEP->pBus, "PeerMultiAPProfile", pEP->peerMultiAPProfile);
     swl_typeUInt16_commitObjectParam(pEP->pBus, "MultiAPVlanId", pEP->multiAPVlanId);
 }
 

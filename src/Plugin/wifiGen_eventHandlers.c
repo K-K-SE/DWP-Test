@@ -79,6 +79,7 @@
 #include "wld/wld_assocdev.h"
 #include "wld/wld_util.h"
 #include "wld/wld_radio.h"
+#include "wld/wld_dm_trans.h"
 #include "wld/wld_endpoint.h"
 #include "wld/wld_ssid.h"
 #include "wld/wld_chanmgt.h"
@@ -1534,11 +1535,13 @@ static void s_stationWpsFail(void* userData, char* ifName _UNUSED) {
 static void s_stationMultiApInfo(void* userData, char* ifName _UNUSED, uint8_t profileId, uint16_t vlanId) {
     T_EndPoint* pEP = (T_EndPoint*) userData;
     ASSERTS_NOT_NULL(pEP, , ME, "NULL");
-    if((profileId <= MULTIAP_PROFILE_MAX) && (profileId != pEP->multiAPProfile)) {
-        pEP->multiAPProfile = profileId;
+    if((profileId <= MULTIAP_PROFILE_MAX) && (profileId != pEP->peerMultiAPProfile)) {
+        pEP->peerMultiAPProfile = profileId;
+        swl_typeUInt8_commitObjectParam(pEP->pBus, "PeerMultiAPProfile", pEP->peerMultiAPProfile);
     }
     if(vlanId != pEP->multiAPVlanId) {
         pEP->multiAPVlanId = vlanId;
+        swl_typeUInt16_commitObjectParam(pEP->pBus, "MultiAPVlanId", pEP->multiAPVlanId);
     }
 }
 
@@ -1571,4 +1574,3 @@ swl_rc_ne wifiGen_setEpEvtHandlers(T_EndPoint* pEP) {
 
     return SWL_RC_OK;
 }
-
