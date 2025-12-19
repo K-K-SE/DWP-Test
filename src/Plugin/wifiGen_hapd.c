@@ -225,7 +225,7 @@ static void s_restoreMainIfaceAndCleanBSSs(T_Radio* pRad, bool clean) {
                 continue;
             }
         }
-        if(doClean && !wld_vap_isDummyVap(pAP) && (pAP->index > 0)) {
+        if(doClean && !wld_vap_isDummyVap(pAP) && (pAP->index > 0) && !wld_secDmn_isRunning(pRad->hostapd)) {
             SAH_TRACEZ_WARNING(ME, "%s: delete unused vap iface %s", pRad->Name, pAP->alias);
             pRad->pFA->mfn_wrad_delvapif(pRad, pAP->alias);
         }

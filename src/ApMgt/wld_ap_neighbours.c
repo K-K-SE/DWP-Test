@@ -265,7 +265,7 @@ amxd_status_t _delNeighbourAP(amxd_object_t* obj,
     ASSERT_TRUE(swl_mac_charToStandard(&cBssidStd, bssid), status, ME, "BSSID is invalid (%s)", bssid);
 
     T_ApNeighbour* neigh = wld_ap_findNeigh(pAP, cBssidStd.cMac);
-    ASSERT_NOT_NULL(neigh, status, ME, "Could not find neighbour with bssid %s", bssid);
+    ASSERTI_NOT_NULL(neigh, status, ME, "Could not find neighbour with bssid %s", bssid);
 
     status = swl_object_delInstWithTransOnLocalDm(neigh->obj);
 
