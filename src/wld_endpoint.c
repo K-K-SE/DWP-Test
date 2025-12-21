@@ -1062,6 +1062,29 @@ bool wld_endpoint_isReady(T_EndPoint* pEP) {
     return mask == 0;
 }
 
+void s_syncAndApplyEpEnable(T_EndPoint* pEP, bool newEnable) {
+    ASSERTS_NOT_NULL(pEP, , ME, "NULL");
+    T_Radio* pRad = pEP->pRadio;
+    ASSERTS_NOT_NULL(pRad, , ME, "No mapped Rad Ctx");
+    T_SSID* pSSID = pEP->pSSID;
+    ASSERTS_NOT_NULL(pSSID, , ME, "No mapped SSID Ctx");
+
+    bool newCombEna = s_checkEnableWithRef(pEP, newEnable);
+    SAH_TRACEZ_INFO(ME, "%s set EP Enable %u (comb %u)", pEP->alias, newEnable, newCombEna);
+    pEP->enable = newEnable;
+
+    swl_rc_ne rc = wld_ssid_syncEnable(pEP->pSSID, false);
+
+    /*
+     * if sync is not supported, or already happened,
+     * then apply combined enable immediately
+     * otherwise, wait for sync to be done
+     */
+    if((rc == SWL_RC_NOT_AVAILABLE) || (rc == SWL_RC_DONE)) {
+        wld_endpoint_applyEnable(pEP, newCombEna, newEnable);
+    }
+}
+
 /**
  * @brief wld_endpoint_setEnable_pwf
  *
@@ -1084,7 +1107,6 @@ static void s_setEnable_pwf(void* priv _UNUSED, amxd_object_t* object, amxd_para
 
     ASSERTI_NOT_EQUALS(newEnable, pEP->enable, , ME, "%s: set to same enable %d", pEP->alias, newEnable);
 
-
     T_Radio* pRad = pEP->pRadio;
     ASSERT_NOT_NULL(pRad, , ME, "Failed to get the T_Radio struct from Endpoint [%s]", pEP->alias);
 
@@ -1092,20 +1114,8 @@ static void s_setEnable_pwf(void* priv _UNUSED, amxd_object_t* object, amxd_para
     if(newEnable) {
         syncData_OBJ2EndPoint(object);
     }
-    bool newCombEna = s_checkEnableWithRef(pEP, newEnable);
-    SAH_TRACEZ_INFO(ME, "%s set EP Enable %u (comb %u)", pEP->alias, newEnable, newCombEna);
-    pEP->enable = newEnable;
 
-    swl_rc_ne rc = wld_ssid_syncEnable(pEP->pSSID, false);
-
-    /*
-     * if sync is not supported, or already happened,
-     * then apply combined enable immediately
-     * otherwise, wait for sync to be done
-     */
-    if((rc == SWL_RC_NOT_AVAILABLE) || (rc == SWL_RC_DONE)) {
-        wld_endpoint_applyEnable(pEP, newCombEna, newEnable);
-    }
+    s_syncAndApplyEpEnable(pEP, newEnable);
 
     SAH_TRACEZ_OUT(ME);
 }
@@ -2259,10 +2269,7 @@ static void s_syncEpSSIDDm(T_EndPoint* pEP) {
 
     bool enable = amxd_object_get_bool(pEP->pBus, "Enable", NULL);
     if(enable && !pEP->enable) {
-        /* restore enable flag */
-        pEP->enable = enable;
-        pRad->pFA->mfn_wendpoint_enable(pEP, pEP->enable);
-        wld_autoCommitMgr_notifyEpEdit(pEP);
+        s_syncAndApplyEpEnable(pEP, enable);
     }
     wld_endpoint_reconfigure(pEP);
 
