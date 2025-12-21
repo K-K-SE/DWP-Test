@@ -352,38 +352,16 @@ static void s_sendDisassocNotification(T_AccessPoint* pAP, T_AssociatedDevice* p
     amxc_var_clean(&myVar);
 }
 
-
 /**
  * Remove a given associated device from the bridge table.
  */
 int wld_ad_remove_assocdev_from_bridge(T_AccessPoint* pAP, T_AssociatedDevice* pAD) {
-
-    T_Radio* pRad = pAP->pRadio;
-    ASSERTI_FALSE(pRad->driverCfg.skipSocketIO, -1, ME, "%s skip SocketIO", pRad->Name);
-
-    ASSERT_FALSE(pRad->wlRadio_SK == -1, -1, ME,
-                 "Radio %s socket not init", pRad->Name);
-
-    int err;
-    struct ifreq ifr;
-    char* brName = pAP->bridgeName;
-
-
-    ASSERTI_FALSE(brName == NULL || strlen(brName) == 0, -1, ME,
-                  "No bridge configured for ap %s", pAP->alias);
-
-    unsigned long args[4] = { BRCTL_DEL_FDB_ENTRIES,
-        (unsigned long) pAD->MACAddress,
-        1, pAP->index };
-
-    SAH_TRACEZ_INFO(ME, "Kicking dev "MAC_PRINT_FMT " out of rad %s on bridge %s",
-                    MAC_PRINT_ARG(pAD->MACAddress), pRad->Name, brName);
-
-    swl_str_copy(ifr.ifr_ifrn.ifrn_name, IFNAMSIZ, brName);
-    ifr.ifr_ifru.ifru_data = (char*) args;
-
-    err = ioctl(pRad->wlRadio_SK, SIOCDEVPRIVATE, &ifr);
-    return err;
+    SAH_TRACEZ_INFO(ME, "clear dev "MAC_PRINT_FMT " from bridge",
+                    MAC_PRINT_ARG(pAD->MACAddress));
+    T_SSID* pSSID = pAP->pSSID;
+    ASSERT_NOT_NULL(pSSID, -1, ME, "NULL");
+    const char* ifname = wld_ssid_getLinkIfName(pSSID);
+    return wld_linuxIfUtils_clearBridgeMAC(ifname, (swl_macBin_t*) pAD->MACAddress);
 }
 
 int wld_ad_getIndex(T_AccessPoint* pAP, T_AssociatedDevice* pAD) {

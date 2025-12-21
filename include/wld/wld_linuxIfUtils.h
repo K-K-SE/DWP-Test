@@ -298,4 +298,6 @@ bool wld_linuxIfUtils_getLowerIfaces(const char* ifname, char*** pppLowerIfaces,
  */
 bool wld_linuxIfUtils_getVlanLowerIface(const char* ifname, char* lowerIfaceBuf, size_t lowerIfaceBufSize);
 
+int wld_linuxIfUtils_clearBridgeMAC(const char* ifname, swl_macBin_t* mac);
+
 #endif /* INCLUDE_WLD_WLD_LINUXIFUTILS_H_ */

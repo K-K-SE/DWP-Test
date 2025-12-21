@@ -63,6 +63,10 @@
 #include <errno.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
+#include <linux/types.h>
+#include <linux/netlink.h>
+#include <linux/rtnetlink.h>
+#include <linux/if.h>
 #include <linux/if_arp.h>
 #include <linux/limits.h>
 #include <dirent.h>
@@ -389,4 +393,43 @@ bool wld_linuxIfUtils_getVlanLowerIface(const char* ifname, char* lowerIfaceBuf,
         free(lowers);
     }
     return ret;
+}
+
+int wld_linuxIfUtils_clearBridgeMAC(const char* ifname, swl_macBin_t* mac) {
+    int sock;
+    struct sockaddr_nl sa;
+    struct {
+        struct nlmsghdr nh;
+        struct ndmsg ndm;
+        char attrbuf[2048];
+    } req;
+    int ifIdx = 0;
+    wld_linuxIfUtils_getIfIndexExt((char*) ifname, &ifIdx);
+    ASSERT_TRUE(ifIdx > 0, -1, ME, "no index for interface %s", ifname);
+
+    sock = socket(AF_NETLINK, SOCK_RAW, NETLINK_ROUTE);
+    ASSERT_FALSE(sock < 0, -1, ME, "cannot open netlink socket for interface %s", ifname);
+
+    memset(&sa, 0, sizeof(sa));
+    sa.nl_family = AF_NETLINK;
+    memset(&req, 0, sizeof(req));
+    req.nh.nlmsg_len = NLMSG_LENGTH(sizeof(struct ndmsg));
+    req.nh.nlmsg_type = RTM_DELNEIGH;
+    req.nh.nlmsg_flags = NLM_F_REQUEST | NLM_F_ACK;
+    req.ndm.ndm_family = AF_BRIDGE; // Specify bridge family for FDB
+    req.ndm.ndm_ifindex = ifIdx;
+    req.ndm.ndm_state = NUD_NOARP;  // Permanent/Static entries often use this
+    struct rtattr* rta = (struct rtattr*) (((char*) &req) + NLMSG_ALIGN(req.nh.nlmsg_len));
+    rta->rta_type = NDA_LLADDR;
+    rta->rta_len = RTA_LENGTH(ETH_ALEN);
+    memcpy(RTA_DATA(rta), mac, ETH_ALEN);
+    req.nh.nlmsg_len = NLMSG_ALIGN(req.nh.nlmsg_len) + RTA_ALIGN(rta->rta_len);
+
+    if(send(sock, &req, req.nh.nlmsg_len, 0) < 0) {
+        SAH_TRACEZ_ERROR(ME, "cannot remove mac from bridge port %s", ifname);
+        close(sock);
+        return -1;
+    }
+    close(sock);
+    return 0;
 }
