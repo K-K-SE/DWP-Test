@@ -18,6 +18,12 @@ datamodel_root="WiFi"
 proc_termination_timeout=15
 PROG_OPTIONS=""
 
+
+ifelse(DISABLE_AUTOSTART, `y',
+enable() {
+    return 0
+})
+
 prevent_netifd_to_configure_wireless()
 {
     [ -x /etc/init.d/wpad ] && /etc/init.d/wpad stop

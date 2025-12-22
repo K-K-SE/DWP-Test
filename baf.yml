@@ -102,6 +102,11 @@ configs:
     type: bool
     description: "Installs procd init script in stead of the default init script"
 
+  CONFIG_PACKAGE_prplmesh-process-manager:
+    global: True
+    type: bool
+    default: n
+
 doc:
   ## Specifies the parser/generator to use for processing the odl files
   parser: "amx"
@@ -175,9 +180,6 @@ artifacts:
 - source: "odl/wld_mld.odl"
   destination: "/etc/amx/wld/wld_mld.odl"
   permissions: "0644"
-- source: "odl/01_device-wifi_pwhm_mapping.odl"
-  destination: "/etc/amx/tr181-device/extensions/01_device-wifi_pwhm_mapping.odl"
-  permissions: "0644"
 - source: "odl/wld_defaults/*"
   destination: "/etc/amx/wld/wld_defaults/"
   permissions: "0644"
@@ -208,9 +210,10 @@ artifacts:
   permissions: "0755"
   init:
     start: $(CONFIG_SAH_WLD_INIT_ORDER)
+    except: CONFIG_PACKAGE_prplmesh-process-manager
   debug:
     order: $(CONFIG_SAH_WLD_INIT_ORDER)
-  except: CONFIG_SAH_SERVICES_PWHM_PROCD_SUPPORT | CONFIG_SAH_WLD_INIT_LEGACY
+  except: CONFIG_SAH_SERVICES_PWHM_PROCD_SUPPORT | CONFIG_SAH_WLD_INIT_LEGACY | CONFIG_PACKAGE_prplmesh-process-manager
 - source: "$(INITDIR)/$(CONFIG_SAH_WLD_INIT_SCRIPT)"
   destination: "$(PROCMONDIR)/$(CONFIG_SAH_WLD_INIT_SCRIPT)"
   symbolic: "True"
