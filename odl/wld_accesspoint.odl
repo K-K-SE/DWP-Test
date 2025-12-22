@@ -553,7 +553,7 @@ define rrm_t{
 			 *    <li>WPA2-Personal</li>
 			 *    <li>WPA-WPA2-Personal</li>
 			 *    <li>WPA3-Personal</li>
-			 *    <li>WPA2-WPA3-Personal</li>
+			 *    <li>WPA3-Personal-Transition</li>
 			 *    <li>WPA-Enterprise</li>
 			 *    <li>WPA2-Enterprise</li>
 			 *    <li>WPA-WPA2-Enterprise</li>
@@ -574,7 +574,7 @@ define rrm_t{
 			 *    <li>WPA2-Personal</li>
 			 *    <li>WPA-WPA2-Personal</li>
 			 *    <li>WPA3-Personal</li>
-			 *    <li>WPA2-WPA3-Personal</li>
+			 *    <li>WPA3-Personal-Transition</li>
 			 *    <li>WPA-Enterprise</li>
 			 *    <li>WPA2-Enterprise</li>
 			 *    <li>WPA-WPA2-Enterprise</li>
@@ -668,7 +668,7 @@ define rrm_t{
 				default "";
 			}
 
-			/**  A passphrase for WPA3-Personal or WPA2-WPA3-Personal 
+			/**  A passphrase for WPA3-Personal or WPA3-Personal-Transition 
 			 *   security modes.
 			 *
 			 *   NOTE: this parameter is for WPA3. WPA2 PreSharedKey is generated
@@ -758,7 +758,7 @@ define rrm_t{
 				on action validate call check_enum ["None", "OWE",
 						"WEP-64","WEP-128","WEP-128iv",
 						"WPA-Personal","WPA2-Personal","WPA-WPA2-Personal",
-						"WPA3-Personal","WPA2-WPA3-Personal", "WPA3-Personal-Compatibility",
+						"WPA3-Personal","WPA3-Personal-Transition", "WPA3-Personal-Compatibility",
 						"WPA-Enterprise","WPA2-Enterprise","WPA-WPA2-Enterprise",
 						"WPA3-Enterprise","WPA2-WPA3-Enterprise"];
 				userflags %usersetting;
@@ -1644,7 +1644,7 @@ define rrm_t{
 				on action validate call check_enum ["None", "OWE",
 						"WEP-64","WEP-128","WEP-128iv",
 						"WPA-Personal","WPA2-Personal","WPA-WPA2-Personal",
-						"WPA3-Personal","WPA2-WPA3-Personal",
+						"WPA3-Personal","WPA3-Personal-Transition",
 						"WPA-Enterprise","WPA2-Enterprise","WPA-WPA2-Enterprise",
 						"WPA3-Enterprise","WPA2-WPA3-Enterprise","Unknown"];
 				default "Unknown";
@@ -1855,7 +1855,7 @@ define rrm_t{
 					on action validate call check_enum ["None", "OWE",
 							"WEP-64","WEP-128","WEP-128iv",
 							"WPA-Personal","WPA2-Personal","WPA-WPA2-Personal",
-							"WPA3-Personal","WPA2-WPA3-Personal",
+							"WPA3-Personal","WPA3-Personal-Transition",
 							"WPA-Enterprise","WPA2-Enterprise","WPA-WPA2-Enterprise",
 							"WPA3-Enterprise","WPA2-WPA3-Enterprise","Unknown"];
 					default "Unknown";
