@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.36.9 - 2025-12-22(13:58:30 +0000)
+
+### Other
+
+- - check hostapd status before clean interfaces
+
 ## Release sah-next_v7.36.8 - 2025-12-22(10:24:33 +0000)
 
 ### Other
