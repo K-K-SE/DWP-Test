@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.36.8 - 2025-12-22(10:24:33 +0000)
+
+### Other
+
+- - Mismatch between EndPoint.Enable and SSID.Enable settings
+
 ## Release sah-next_v7.36.7 - 2025-12-16(13:27:26 +0000)
 
 ### Other
