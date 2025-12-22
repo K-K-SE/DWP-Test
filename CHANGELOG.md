@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release sah-next_v7.36.10 - 2025-12-22(14:19:28 +0000)
+
+### Other
+
+- - clear disconnected station MAC from bridge FDB table
+
 ## Release sah-next_v7.36.9 - 2025-12-22(13:58:30 +0000)
 
 ### Other
