@@ -4655,6 +4655,102 @@ amxd_status_t _getCurrentTransmitPowerdBm(amxd_object_t* object,
     return amxd_status_ok;
 }
 
+static bool s_is_bandwidth_supported_on_channel(T_Radio* pR, uint16_t channel, swl_bandwidth_e bw) {
+    if((int) swl_chanspec_bwToInt(bw) > (int) swl_chanspec_bwToInt(pR->maxChannelBandwidth)) {
+        return false;
+    }
+
+    // Check global supported bandwidth mask
+    if(!(pR->supportedChannelBandwidth & ((uint32_t) 1 << bw))) {
+        return false;
+    }
+
+    // Validate the channel exists for this radio
+    if(!wld_rad_hasChannel(pR, channel)) {
+        return false;
+    }
+
+    // For contiguous bandwidths, verify all sub-channels are present in possibleChannels
+    if((bw == SWL_BW_20MHZ) || (bw == SWL_BW_40MHZ) || (bw == SWL_BW_80MHZ) ||
+       (bw == SWL_BW_160MHZ) || (bw == SWL_BW_320MHZ)) {
+        swl_chanspec_t spec = SWL_CHANSPEC_NEW(channel, bw, pR->operatingFrequencyBand);
+        swl_channel_t chans[WLD_CHAN_MAX_NR_CHANS_IN_USE] = {0};
+        int count = swl_chanspec_getChannelsInChanspec(&spec, chans, SWL_ARRAY_SIZE(chans));
+        if(count <= 0) {
+            return false;
+        }
+        for(int i = 0; i < count; i++) {
+            if(chans[i] == 0) {
+                continue;
+            }
+            if(!wld_rad_hasChannel(pR, (int) chans[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    return false;
+}
+
+amxd_status_t _getApplicableChannelBandwidthsPerChannel(amxd_object_t* object,
+                                                        amxd_function_t* func _UNUSED,
+                                                        amxc_var_t* args,
+                                                        amxc_var_t* retval) {
+    SAH_TRACEZ_IN(ME);
+
+    T_Radio* pR = wld_rad_fromObj(object);
+    ASSERTS_NOT_NULL(pR, amxd_status_unknown_error, ME, "no radio mapped");
+
+    amxc_var_set_type(retval, AMXC_VAR_ID_LIST);
+
+    amxc_var_t* argChan = GET_ARG(args, "channel");
+
+    // Helper lambda to process one channel
+    auto void s_add_entry(uint16_t chan) {
+        amxc_var_t* entry = amxc_var_add(amxc_htable_t, retval, NULL);
+        if(entry == NULL) {
+            return;
+        }
+        amxc_var_add_key(uint16_t, entry, "channel", chan);
+
+        // Build comma-separated list of bandwidth names
+        char buf[256] = {0};
+        size_t off = 0;
+        const swl_bandwidth_e bws[] = { SWL_BW_20MHZ, SWL_BW_40MHZ, SWL_BW_80MHZ, SWL_BW_160MHZ, SWL_BW_320MHZ };
+        bool first = true;
+        for(size_t i = 0; i < SWL_ARRAY_SIZE(bws); i++) {
+            swl_bandwidth_e bw = bws[i];
+            if(s_is_bandwidth_supported_on_channel(pR, chan, bw)) {
+                const char* name = swl_radBw_str[bw];
+                if((off + swl_str_len(name) + 1) < sizeof(buf)) {
+                    if(!first) {
+                        buf[off++] = ',';
+                    }
+                    swl_str_copy(buf + off, sizeof(buf) - off, name);
+                    off += swl_str_len(name);
+                    first = false;
+                }
+            }
+        }
+
+        amxc_var_add_key(cstring_t, entry, "bandwidths", buf);
+    }
+
+    if(argChan != NULL) {
+        uint16_t chan = amxc_var_dyncast(uint16_t, argChan);
+        ASSERT_TRUE(wld_rad_hasChannel(pR, chan), amxd_status_invalid_arg, ME, "%s : invalid chan %d", pR->Name, chan);
+        s_add_entry(chan);
+    } else {
+        for(int i = 0; pR->possibleChannels[i]; i++) {
+            s_add_entry((uint16_t) pR->possibleChannels[i]);
+        }
+    }
+
+    SAH_TRACEZ_OUT(ME);
+    return amxd_status_ok;
+}
+
 static void s_dumpRadioDebug(T_Radio* pR, amxc_var_t* retval) {
     amxc_var_add_key(bool, retval, "Enable", pR->enable);
     amxc_var_add_key(cstring_t, retval, "Status", wld_status_str[pR->status]);
