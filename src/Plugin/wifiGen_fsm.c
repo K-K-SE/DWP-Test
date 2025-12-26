@@ -374,6 +374,7 @@ static bool s_isLinkRemoveSupported(T_Radio* pRad) {
  */
 static void s_schedNextAction(wld_secDmn_action_rc_ne action, T_AccessPoint* pAP, T_Radio* pRad) {
     ASSERTS_NOT_NULL(pRad, , ME, "NULL");
+    wld_wpaCtrlInterface_t* pgIface = wld_secDmn_getGlobalCtrlIface(pRad->hostapd);
     switch(action) {
     case SECDMN_ACTION_OK_NEED_RESTART:
         if(s_setApplyAction(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_START_HOSTAPD)) {
@@ -385,6 +386,11 @@ static void s_schedNextAction(wld_secDmn_action_rc_ne action, T_AccessPoint* pAP
         }
         break;
     case SECDMN_ACTION_OK_NEED_RE_ADD:
+        if(!wld_wpaCtrlInterface_isReady(pgIface)) {
+            SAH_TRACEZ_WARNING(ME, "%s: gsock not established => need to restart instead of re-add conf", pRad->Name);
+            s_schedNextAction(SECDMN_ACTION_OK_NEED_RESTART, pAP, pRad);
+            return;
+        }
         s_setApplyAction(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_ADD_HOSTAPD);
         setBitLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_REMOVE_HOSTAPD);
         //clear remaining dyn conf actions, as hostapd conf is up to be re-added
@@ -395,8 +401,8 @@ static void s_schedNextAction(wld_secDmn_action_rc_ne action, T_AccessPoint* pAP
         /*
          * if LINK_REMOVE is not supported, then turn action RE_ADD_LINK into RESTART
          */
-        if(!s_isLinkRemoveSupported(pRad)) {
-            SAH_TRACEZ_WARNING(ME, "%s: link remove not supported => need to restart isof re-add link", pRad->Name);
+        if(!s_isLinkRemoveSupported(pRad) || !wld_wpaCtrlInterface_isReady(pgIface)) {
+            SAH_TRACEZ_WARNING(ME, "%s: link remove can not be sent => need to restart isof re-add link", pRad->Name);
             s_schedNextAction(SECDMN_ACTION_OK_NEED_RESTART, pAP, pRad);
             return;
         }
@@ -1693,10 +1699,15 @@ static void s_checkRadDependency(T_Radio* pRad) {
     if(isBitSetLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_START_HOSTAPD)) {
         setBitLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_STOP_HOSTAPD);
     }
-    if(isBitSetLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_MOD_COUNTRYCODE) ||
-       isBitSetLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_SYNC_RAD)) {
+    if(isBitSetLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_SYNC_RAD)) {
         if(!isBitSetLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_START_HOSTAPD)) {
             s_schedNextAction(SECDMN_ACTION_OK_NEED_TOGGLE, NULL, pRad);
+        }
+        setBitLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_MOD_HOSTAPD);
+    }
+    if(isBitSetLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_MOD_COUNTRYCODE)) {
+        if(!isBitSetLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_START_HOSTAPD)) {
+            s_schedNextAction(SECDMN_ACTION_OK_NEED_RESTART, NULL, pRad);
         }
         setBitLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_SYNC_RAD);
         setBitLongArray(pRad->fsmRad.FSM_AC_BitActionArray, FSM_BW, GEN_FSM_MOD_HOSTAPD);

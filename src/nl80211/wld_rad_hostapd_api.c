@@ -356,6 +356,11 @@ wld_secDmn_action_rc_ne wld_rad_hostapd_setChannel(T_Radio* pR) {
     swl_mapChar_t radParams;
     swl_mapChar_init(&radParams);
     wld_hostapd_cfgFile_setRadioConfig(pR, &radParams);
+    if(!swl_map_size(&radParams)) {
+        SAH_TRACEZ_WARNING(ME, "%s: No radio config", pR->Name);
+        swl_mapChar_cleanup(&radParams);
+        return SECDMN_ACTION_OK_DONE;
+    }
     const char* chanParams[] = {
         "channel", "op_class", "ht_capab",
         "vht_capab", "vht_oper_centr_freq_seg0_idx", "vht_oper_chwidth",
@@ -377,6 +382,11 @@ wld_secDmn_action_rc_ne wld_rad_hostapd_setMiscParams(T_Radio* pRad) {
     swl_mapChar_t radParams;
     swl_mapChar_init(&radParams);
     wld_hostapd_cfgFile_setRadioConfig(pRad, &radParams);
+    if(!swl_map_size(&radParams)) {
+        SAH_TRACEZ_WARNING(ME, "%s: No radio config", pRad->Name);
+        swl_mapChar_cleanup(&radParams);
+        return SECDMN_ACTION_OK_DONE;
+    }
     const char* miscRadParams[] = {
         "rts_threshold", "preamble",
         "supported_rates", "basic_rates",

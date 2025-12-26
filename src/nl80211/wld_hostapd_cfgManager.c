@@ -164,6 +164,7 @@ bool wld_hostapd_createConfig(wld_hostapd_config_t** pConf, T_Radio* pRad) {
     *pConf = config;
     swl_mapChar_t* radConfigMap = wld_hostapd_getConfigMap(config, NULL);
     wld_hostapd_cfgFile_setRadioConfig(pRad, radConfigMap);
+    ASSERTW_TRUE(swl_map_size(radConfigMap) > 0, true, ME, "%s: empty radio config header", pRad->Name);
     T_AccessPoint* pTmpAp = NULL;
     swl_mapChar_t* multiAPbhConfig = NULL;
 

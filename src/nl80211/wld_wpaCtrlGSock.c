@@ -294,8 +294,17 @@ swl_rc_ne wld_wpaCtrlGSock_cleanup(wld_wpaCtrlGSock_t** ppGlSk) {
         }
         return SWL_RC_INVALID_PARAM;
     }
+    char* curGSockPath = NULL;
+    if(wld_wpaCtrlGSock_isAvailable(pGlSk)) {
+        swl_str_copyMalloc(&curGSockPath, wld_wpaCtrlGSock_getGIfacePath(pGlSk));
+    }
     amxc_llist_it_take(&pGlSk->it);
     wld_wpaCtrlInterface_cleanup(&pGlSk->gIface);
+    if(!swl_str_isEmpty(curGSockPath)) {
+        SAH_TRACEZ_INFO(ME, "%s: remove wpactrl gsock srv sock: %s", pGlSk->gName, curGSockPath);
+        unlink(curGSockPath);
+    }
+    W_SWL_FREE(curGSockPath);
     wld_wpaCtrlMngr_cleanup(&pGlSk->gMgr);
     W_SWL_FREE(pGlSk->gName);
     free(pGlSk);

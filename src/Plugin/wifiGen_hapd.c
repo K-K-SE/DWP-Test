@@ -181,7 +181,7 @@ bool wifiGen_hapd_isStartable(T_Radio* pRad) {
     ASSERTS_NOT_NULL(pRad, false, ME, "NULL");
     ASSERT_NOT_NULL(pRad->hostapd, false, ME, "NULL");
     bool radEnaDm = amxd_object_get_bool(pRad->pBus, "Enable", NULL);
-    return (radEnaDm && wld_rad_hasEnabledVap(pRad));
+    return (radEnaDm && wld_rad_hasEnabledVap(pRad) && (pRad->nrPossibleChannels > 0));
 }
 
 bool wifiGen_hapd_isStarted(T_Radio* pRad) {

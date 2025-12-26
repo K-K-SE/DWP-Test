@@ -588,6 +588,8 @@ bool wld_wpaCtrlInterface_open(wld_wpaCtrlInterface_t* pIface) {
         SAH_TRACEZ_ERROR(ME, "%s: fail to establish cmd connection", pIface->name);
         return false;
     }
+    // remove async event listener for sync cmd connection
+    amxo_connection_remove(get_wld_plugin_parser(), pIface->cmdConn->wpaPeer);
 
     SAH_TRACEZ_INFO(ME, "%s: Successfully connected to %s", pIface->name, wld_wpaCtrlInterface_getPath(pIface));
     pIface->isReady = true;
