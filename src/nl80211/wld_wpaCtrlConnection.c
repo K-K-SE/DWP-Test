@@ -192,23 +192,24 @@ swl_rc_ne wld_wpaCtrlConnection_setEvtHandlers(wpaCtrlConnection_t* pConn, void*
 
 static void s_readCtrl(int fd, void* priv _UNUSED) {
     SAH_TRACEZ_IN(ME);
-    size_t maxMsgLen = wld_wpaCtrl_getMaxMsgLen();
-    char msgData[maxMsgLen];
-    memset(msgData, 0, sizeof(msgData));
-    ssize_t msgDataLen;
     ASSERTS_TRUE(fd > 0, , ME, "fd <= 0");
 
-    msgDataLen = recv(fd, msgData, (sizeof(msgData) - 1), MSG_DONTWAIT);
-    ASSERTS_FALSE(msgDataLen <= 0, , ME, "recv() failed (%d:%s)", errno, strerror(errno));
-    msgData[msgDataLen] = '\0';
-    amxo_connection_t* con = amxo_connection_get(get_wld_plugin_parser(), fd);
-    ASSERT_NOT_NULL(con, , ME, "con NULL");
-    wpaCtrlConnection_t* pConn = (wpaCtrlConnection_t*) con->priv;
-    ASSERT_NOT_NULL(pConn, , ME, "failed to get connection context of fd:%d", fd);
-    const char* srvPath = s_getConnSrvPath(pConn);
-    SAH_TRACEZ_INFO(ME, "received data(%s) from (%s)", msgData, srvPath);
-    ASSERTS_NOT_NULL(pConn, , ME, "NULL");
-    SWL_CALL(pConn->evtHdlrs.fReadDataCb, pConn->userData, msgData, msgDataLen);
+    size_t maxMsgLen = wld_wpaCtrl_getMaxMsgLen();
+    char* msgData = calloc(1, maxMsgLen * sizeof(char));
+    ASSERT_NOT_NULL(msgData, , ME, "msgbuf alloc failure");
+    ssize_t msgDataLen = recv(fd, msgData, (maxMsgLen - 1), MSG_DONTWAIT);
+    if(msgDataLen > 0) {
+        amxo_connection_t* con = amxo_connection_get(get_wld_plugin_parser(), fd);
+        wpaCtrlConnection_t* pConn = NULL;
+        if((con == NULL) || ((pConn = (wpaCtrlConnection_t*) con->priv) == NULL)) {
+            SAH_TRACEZ_ERROR(ME, "failed to get connection context of fd:%d", fd);
+        } else {
+            const char* srvPath = s_getConnSrvPath(pConn);
+            SAH_TRACEZ_INFO(ME, "received data(%s) from (%s)", msgData, srvPath);
+            SWL_CALL(pConn->evtHdlrs.fReadDataCb, pConn->userData, msgData, msgDataLen);
+        }
+    }
+    W_SWL_FREE(msgData);
     SAH_TRACEZ_OUT(ME);
 }
 
