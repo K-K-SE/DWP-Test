@@ -150,20 +150,20 @@
 			/**
 			 * The Access Points (APs) affiliated to the AP MLD.
 			 */
-			%persistent object AffiliatedAP[] {
+			%read-only object AffiliatedAP[] {
 				counted with AffiliatedAPNumberOfEntries;
 
 				/**
 				 * [MACAddress] The BSSID of the affiliated AP.
 				 */
-				%persistent %read-only string BSSID {
+				%read-only string BSSID {
 					default "";
 				}
 
 				/**
 				 * The Link ID assigned to this affiliated AP
 				 */
-				%persistent %read-only int8 LinkID;
+				%read-only int8 LinkID;
 
 				/**
 				 * The stats of each affiliated AP

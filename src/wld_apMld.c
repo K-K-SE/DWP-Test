@@ -67,12 +67,13 @@
 #include "wld_radio.h"
 #include "wld_assocdev.h"
 #include "wld_apMld.h"
+#include "wld_eventing.h"
 
 #include "wld_nl80211.h"
 #include "wld_ssid_nl80211_priv.h"
 #include "wld_nl80211_types.h"
 
-#define ME "mld"
+#define ME "apMld"
 
 /**
  * Return whether all the BSSes in a given mldUnit are enabled.
@@ -140,113 +141,6 @@ bool wld_apMld_areAllBssEnabled(int32_t mldUnit) {
     return true;
 }
 
-/**
- * Retrieve an affiliatedStaInfo for a given MAC Address associated to a given MLD unit.
- *
- * Because inactive affiliated sta is remembered, and affiliatedSta mac addresses may be reused on other band
- * it is possible there are multiple afSta with the same mac address, although there should never be more than one
- * of them active at the same time.
- *
- * @param info: the struct in which the affiliated sta info will be written
- * @param mldUnit: the mld unit ID of the ap MLD.
- * @param mac: the mac address for which to do a lookup for a matching affiliated sta.
- *
- * @return
- *  - true if an affiliated sta with the given mac address has been found. The info struct
- * shall be properly filled in with the affiliated sta, the associated device to which the affiliated sta belongs,
- * and the access point to which the associated device is associated.
- * - false if no matching affiliated sta can be found, or some error took place. In this case, the info
- * parameter will not be touched.
- */
-bool wld_apMld_fetchAffiliatedStaInfo(wld_apMld_afStaInfo_t* info, int32_t mldUnit, swl_macBin_t* mac) {
-    ASSERT_NOT_NULL(info, false, ME, "NULL");
-    ASSERT_NOT_NULL(mac, false, ME, "NULL");
-
-    T_Radio* pRad = NULL;
-    wld_for_eachRad(pRad) {
-        T_AccessPoint* tmpAp = NULL;
-        wld_rad_forEachAp(tmpAp, pRad) {
-            if(tmpAp == NULL) {
-                continue;
-            }
-
-            if(tmpAp->pSSID == NULL) {
-                continue;
-            }
-
-            if(tmpAp->pSSID->mldUnit != mldUnit) {
-                continue;
-            }
-
-            for(int i = 0; i < tmpAp->AssociatedDeviceNumberOfEntries; i++) {
-                T_AssociatedDevice* pAD = tmpAp->AssociatedDevice[i];
-                amxc_llist_for_each(it, &pAD->affiliatedStaList) {
-                    wld_affiliatedSta_t* afSta = amxc_llist_it_get_data(it, wld_affiliatedSta_t, it);
-                    if(swl_mac_binMatches(&afSta->mac, mac)) {
-                        info->afSta = afSta;
-                        info->pAD = pAD;
-                        info->mainAp = tmpAp;
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-
-    return false;
-}
-
-/**
- * Fetch the active AffiliatedStaInfo for a given MAC afSta connected to a given AP.
- */
-bool wld_apMld_getActiveApAffiliatedStaInfo(wld_apMld_afStaInfo_t* info, T_AccessPoint* pAP, swl_macBin_t* mac) {
-    ASSERT_NOT_NULL(info, false, ME, "NULL");
-    ASSERT_NOT_NULL(mac, false, ME, "NULL");
-
-    T_Radio* pRad = NULL;
-    wld_for_eachRad(pRad) {
-        T_AccessPoint* tmpAp = NULL;
-        wld_rad_forEachAp(tmpAp, pRad) {
-            if(tmpAp == NULL) {
-                continue;
-            }
-
-            if(tmpAp->pSSID == NULL) {
-                continue;
-            }
-
-            if((tmpAp != pAP) &&
-               ((tmpAp->pSSID->mldUnit < 0) ||
-                (tmpAp->pSSID->mldUnit != pAP->pSSID->mldUnit))) {
-                continue;
-            }
-
-            for(int i = 0; i < tmpAp->AssociatedDeviceNumberOfEntries; i++) {
-                T_AssociatedDevice* pAD = tmpAp->AssociatedDevice[i];
-                if(!pAD->Active) {
-                    continue;
-                }
-
-                amxc_llist_for_each(it, &pAD->affiliatedStaList) {
-                    wld_affiliatedSta_t* afSta = amxc_llist_it_get_data(it, wld_affiliatedSta_t, it);
-                    if(!afSta->active) {
-                        continue;
-                    }
-
-                    if(swl_mac_binMatches(&afSta->mac, mac) && (afSta->pAP == pAP)) {
-                        info->afSta = afSta;
-                        info->pAD = pAD;
-                        info->mainAp = tmpAp;
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-
-    return false;
-}
-
 /*
  * @brief check whether one APMLD link have applicable and shared
  * ssid and security configurations (secMode, keypass) values
@@ -288,280 +182,6 @@ bool wld_apMld_hasSharedConnectionConf(T_AccessPoint* pAP) {
         return true;
     }
     return false;
-}
-
-/**
- * @brief Notify when an MLD event occurs.
- *
- * Handles creation of DM objects or other actions based on MLD events
- * (e.g. when the first SSID is linked to an MLD).
- *
- * @param pMld   Pointer to the MLD object.
- * @param event  Event type (e.g. add/remove).
- * @param reason Reason string for the event.
- */
-void wld_apMld_notifyChange(wld_mld_t* pMld, wld_mldChangeEvent_e event, const char* reason) {
-
-    ASSERTS_NOT_NULL(pMld, , ME, "pMld is NULL in Notify Change");
-    SAH_TRACEZ_INFO(ME, "MLD Event %d for unit %d - Reason: %s",
-                    event, pMld->unit, reason);
-
-    switch(event) {
-    case WLD_MLD_EVT_ADD:
-        amxd_object_t* Obj = wld_apMld_getOrCreateDmObject(pMld->unit, pMld->pGroup->type, pMld);
-        if(Obj == NULL) {
-            SAH_TRACEZ_ERROR(ME, "Failed to create/get DM object for MLD unit %d", pMld->unit);
-        }
-        break;
-
-    default:
-        SAH_TRACEZ_INFO(ME, "Unhandled MLD event: %d", event);
-        break;
-    }
-}
-
-/**
- * @brief Get or create the DM object for an APMLD instance.
- *
- * Looks up an APMLD.{i} object in the DM by unit ID. If not found,
- * creates a new instance.
- *
- * @param mld_unit     MLD unit ID.
- * @param mld_type     SSID type (must be AP).
- * @param pMld_internal Pointer to the internal MLD structure.
- *
- * @return Pointer to the DM object, or NULL on failure.
- */
-amxd_object_t* wld_apMld_getOrCreateDmObject(uint32_t mld_unit, wld_ssidType_e mld_type, wld_mld_t* pMld_internal) {
-    if(mld_type != WLD_SSID_TYPE_AP) {
-        SAH_TRACEZ_ERROR(ME, "Expected AP SSID type for APMLD");
-        return NULL;
-    }
-
-    amxd_object_t* object = NULL;
-    amxd_object_t* rootObj = get_wld_object();
-    ASSERT_NOT_NULL(rootObj, NULL, ME, "Failed to get root object");
-    amxd_object_t* templateObject = amxd_object_get(rootObj, "APMLD");
-    uint32_t instCount = amxd_object_get_instance_count(templateObject);
-    SAH_TRACEZ_INFO(ME, "APMLD instance count is %d and mldunit is %d", instCount, mld_unit);
-
-    // ---- Iterate all existing instances ----
-    for(uint32_t i = 1; i <= instCount; i++) {
-        amxd_object_t* inst = amxd_object_get_instance(templateObject, NULL, i);
-        if(inst == NULL) {
-            SAH_TRACEZ_INFO(ME, "APMLD instance is NULL");
-            continue;
-        }
-
-        uint32_t mld_id = 0;
-        mld_id = amxd_object_get_uint32_t(inst, "MLDID", NULL);
-        if(mld_id == mld_unit) {
-            object = inst;
-            SAH_TRACEZ_INFO(ME, "Found existing APMLD instance for MLDID=%u", mld_unit);
-            break;
-        }
-    }
-
-
-    if(object == NULL) {
-        SAH_TRACEZ_INFO(ME, "APMLD instance not found. Proceeding with creation");
-        amxd_trans_t trans;
-        ASSERT_TRANSACTION_INIT(templateObject, &trans, NULL, ME, "%s: Failed to init transaction for APMLD %u creation", ME, mld_unit);
-        amxd_trans_add_inst(&trans, 0, NULL);
-        ASSERT_TRANSACTION_LOCAL_DM_END(&trans, NULL, ME, "%s: Failed to apply transaction for APMLD %u creation", ME, mld_unit);
-        instCount = amxd_object_get_instance_count(templateObject);
-        object = amxd_object_get_instance(templateObject, NULL, instCount);
-        ASSERT_NOT_NULL(object, NULL, ME, "%s: Failed to retrieve newly created APMLD instance %u after transaction.", ME, mld_unit);
-        SAH_TRACEZ_INFO(ME, "New APMLD instance created for MLDUnit %u", mld_unit);
-    }
-    pMld_internal->object = object;
-    pMld_internal->unit = (uint8_t) mld_unit;
-    object->priv = pMld_internal;
-    return object;
-}
-
-/**
- * @brief Create AffiliatedAP objects for a given MLD link.
- *
- * This function creates one or more AffiliatedAP.{i} objects in the
- * Data Model (DM) for the provided MLD link. If an existing AffiliatedAP
- * object already exists for the link, all existing instances from that
- * link onward are deleted before creating new instances.
- *
- * @param pLink      Pointer to the MLD link for which AffiliatedAP objects
- *                   need to be created. Must not be NULL.
- * @param dm_instance The DM instance ID to use as the starting point for
- *                   creating the AffiliatedAP objects.
- *
- * @return Pointer to the newly created AffiliatedAP DM object if successful,
- *         NULL if creation failed.
- *
- * @note The function assumes that the parent MLD object (`pLink->pMld->object`)
- *       is already initialized. Failure to have a valid parent object will
- *       result in returning NULL.
- *
- * @note Updates the `AffObj` pointer in the provided `pLink` to the newly
- *       created DM object.
- */
-amxd_object_t* wld_apMld_createAffiliatedAPObject(wld_mldLink_t* pLink, uint32_t dm_instance) {
-
-    ASSERTS_NOT_NULL(pLink, NULL, ME, "pLink is NULL can't create Affiliated AP");
-    uint32_t dm_instance_id = 0;
-    dm_instance_id = dm_instance + 1;
-    wld_mldLink_t* pTempLink = pLink;
-    amxd_object_t* CurrObj = pLink->AffObj;
-    if(CurrObj) {
-        SAH_TRACEZ_INFO(ME, "linkId (%d): current Affiliated object exists so deleting all the instances below", dm_instance);
-        wld_apMld_deleteAffiliatedAPObjects(pTempLink);
-    } else {
-        SAH_TRACEZ_INFO(ME, "linkId (%d): current Affiliated object don't exists", dm_instance);
-    }
-    SAH_TRACEZ_INFO(ME, "linkId (%d): calling create affiliated ap %u", dm_instance, pLink->configured);
-
-    amxd_object_t* parent_obj = pLink->pMld->object;
-    if(parent_obj == NULL) {
-        SAH_TRACEZ_ERROR(ME, "pMld->object is NULL, cannot create AffiliatedAP instances");
-        return NULL;
-    }
-
-    amxd_object_t* templateObject = amxd_object_get(parent_obj, "AffiliatedAP");
-    ASSERT_NOT_NULL(templateObject, NULL, ME, "%s: Could not get template", pLink->pSSID->Name);
-    SAH_TRACEZ_INFO(ME, "%s: Creating template object for ssid", pLink->pSSID->Name);
-    amxd_trans_t trans;
-    ASSERT_TRANSACTION_INIT(templateObject, &trans, NULL, ME, "%s : trans init failure", pLink->pSSID->Name);
-
-    amxd_trans_add_inst(&trans, dm_instance_id, NULL);
-
-    ASSERT_TRANSACTION_LOCAL_DM_END(&trans, NULL, ME, "%s : trans apply failure", pLink->pSSID->Name);
-
-    pLink->AffObj = amxd_object_get_instance(templateObject, NULL, dm_instance_id);
-    ASSERT_NOT_NULL(pLink->AffObj, NULL, ME, "%s: failure to create object", pLink->pSSID->Name);
-    pLink->AffObj->priv = pLink;
-    pTempLink = NULL;
-    return pLink->AffObj;
-
-}
-
-/**
- * @brief Delete AffiliatedAP objects starting from a given MLD link.
- *
- * This function deletes all AffiliatedAP.{i} objects in the Data Model (DM)
- * starting from the specified link up to the end of the MLD's link list.
- * Each deleted object's private pointer (`priv`) is cleared before deletion.
- *
- * @param pStartLink Pointer to the first MLD link from which AffiliatedAP
- *                   objects should be deleted. Must not be NULL and must
- *                   have a valid parent MLD object (`pStartLink->pMld`).
- *
- * @return Status code of the operation:
- *         - amxd_status_ok if all deletions succeeded.
- *         - amxd_status_unknown_error if deletion failed due to invalid
- *           input or DM transaction failure.
- *
- * @note If the parent MLD object (`pStartLink->pMld->object`) is NULL,
- *       the function logs an error and returns amxd_status_unknown_error.
- * @note The function iterates from the provided link to the end of the list,
- *       deleting each AffiliatedAP DM instance and updating the `linkId` and
- *       `AffObj` fields of each link accordingly.
- */
-amxd_status_t wld_apMld_deleteAffiliatedAPObjects(wld_mldLink_t* pStartLink) {
-    if((pStartLink == NULL) || (pStartLink->pMld == NULL)) {
-        SAH_TRACEZ_ERROR(ME, "Invalid start link or parent MLD");
-        return amxd_status_unknown_error;
-    }
-
-    amxd_status_t status = amxd_status_ok;
-    amxc_llist_it_t* it = &pStartLink->it;      // starting point in the list
-    amxc_llist_it_t* next_it = NULL;
-
-    // Get template once from the parent MLD
-    amxd_object_t* parent_obj = pStartLink->pMld->object;
-    if(parent_obj == NULL) {
-        SAH_TRACEZ_ERROR(ME, "pMld->object is NULL, cannot retrieve AffiliatedAP instances");
-        return amxd_status_unknown_error;
-    }
-
-    amxd_object_t* ObjTempl = amxd_object_get(parent_obj, "AffiliatedAP");
-    if(ObjTempl == NULL) {
-        SAH_TRACEZ_ERROR(ME, "Failed to get AffiliatedAP template from parent object");
-        return amxd_status_unknown_error;
-    }
-
-    // Loop from current link till end of list
-    while(it != NULL) {
-        wld_mldLink_t* pLink = amxc_container_of(it, wld_mldLink_t, it);
-        next_it = amxc_llist_it_get_next(it);          // store next iterator in advance
-
-        if(pLink->AffObj != NULL) {
-            uint32_t instance_id = amxd_object_get_index(pLink->AffObj);
-            SAH_TRACEZ_INFO(ME, "Deleting DM instance %u for %s", instance_id, pLink->pSSID->Name);
-            ASSERT_TRUE(instance_id > 0, amxd_status_unknown_error, ME, "wrong instance index");
-
-            // Clear private pointer before applying
-            pLink->AffObj->priv = NULL;
-
-            amxd_status_t status = swl_object_delInstWithTransOnLocalDm(pLink->AffObj);
-
-            if(status != amxd_status_ok) {
-                SAH_TRACEZ_ERROR(ME, "Failed to delete AffiliatedAP instance %u for %s", instance_id, pLink->pSSID->Name);
-                pLink->AffObj->priv = pLink;
-                return amxd_status_unknown_error;
-            }
-
-            pLink->AffObj = NULL;
-            SAH_TRACEZ_INFO(ME, "DM instance AffiliatedAP.%u deleted successfully", instance_id);
-
-        } else {
-            SAH_TRACEZ_INFO(ME, "MLD unit %d: Link ID %d: No DM object found to delete", pLink->pMld->unit, pLink->linkId);
-        }
-
-        it = next_it;          // move to next link
-    }
-
-    return status;
-}
-
-/**
- * @brief Clear runtime fields stored in an APMLD DM instance.
- *
- * Clears runtime information kept inside the APMLD object referenced by
- * pMld_internal while keeping the APMLD instance itself (persistent
- * configuration) intact. Typical use-case: the last SSID was unlinked
- * from an MLD and the runtime values must be sanitized.
- *
- * Actions performed:
- *  - sets MLDMACAddress to the zero MAC string "00:00:00:00:00:00",
- *  - updates AffiliatedAPNumberOfEntries to the current number of links,
- *  - logs the performed operations.
- *
- * @param pMld_internal Pointer to the internal MLD structure whose DM fields will be cleared.
- *
- * @return amxd_status_ok on success, amxd_status_unknown_error on failure.
- */
-amxd_status_t wld_apMld_clearMld(wld_mld_t* pMld_internal) {
-
-    ASSERTS_NOT_NULL(pMld_internal, amxd_status_object_not_found, ME, "pMld is NULL nothing to clear");
-    ASSERTS_NOT_NULL(pMld_internal->object, amxd_status_object_not_found, ME, "pMld->object is NULL nothing to clear from DM");
-    uint32_t instance_id = amxd_object_get_index(pMld_internal->object);
-    wld_mld_t* pMld = pMld_internal;
-    amxd_object_t* obj = pMld->object;
-    const char* mldMacStr = "00:00:00:00:00:00";
-    uint32_t numLinks = amxc_llist_size(&pMld->links);
-    SAH_TRACEZ_INFO(ME, "Clearing DMs inside APMLD instance %u", instance_id);
-
-    if(amxd_object_set_cstring_t(obj, "MLDMACAddress", mldMacStr) != amxd_status_ok) {
-        SAH_TRACEZ_ERROR(ME, "Failed to clear MLDMACAddress in DM for unit %u", pMld->unit);
-    } else {
-        SAH_TRACEZ_INFO(ME, "Cleared MLDMACAddress=%s for APMLD unit %u", mldMacStr, pMld->unit);
-    }
-    if(amxd_object_set_uint32_t(obj, "AffiliatedAPNumberOfEntries", numLinks) != amxd_status_ok) {
-        SAH_TRACEZ_ERROR(ME, "Failed to set AffiliatedAPNumberOfEntries=%u", numLinks);
-    } else {
-        SAH_TRACEZ_INFO(ME, "Updated AffiliatedAPNumberOfEntries=%u for APMLD unit %u", numLinks, pMld->unit);
-    }
-
-    SAH_TRACEZ_INFO(ME, "Cleared DMs inside APMLD instance %u", instance_id);
-    return amxd_status_ok;
 }
 
 /**
@@ -614,10 +234,9 @@ amxd_status_t _wld_affAP_getMloStats_orf(amxd_object_t* const object,
     if(reason != action_object_read) {
         return amxd_status_function_not_implemented;
     }
-    wld_mldLink_t* pLink = (wld_mldLink_t*) amxd_object_get_parent(object)->priv;
-    ASSERT_NOT_NULL(pLink, amxd_status_object_not_found, ME, "AffiliatedAP object not found!");
+    T_SSID* pSSID = (T_SSID*) amxd_object_get_parent(object)->priv;
+    ASSERT_EQUALS(wld_ssid_getType(pSSID), WLD_SSID_TYPE_AP, amxd_status_object_not_found, ME, "AffiliatedAP object not found!");
     wld_mloStats_t mloStats;
-    T_SSID* pSSID = pLink->pSSID;
     T_AccessPoint* pAP = pSSID->AP_HOOK;
     memset(&mloStats, 0, sizeof(wld_mloStats_t));
     if(pAP->pFA->mfn_wvap_getMloStats(pAP, &mloStats) >= SWL_RC_OK) {
@@ -626,162 +245,200 @@ amxd_status_t _wld_affAP_getMloStats_orf(amxd_object_t* const object,
     return amxd_action_object_read(object, param, reason, args, action_retval, priv);
 }
 
-/**
- * @brief Retrieve the MLD instance from its Data Model object.
- *
- * Ensures the object hierarchy is correct and safely returns the
- * internal MLD structure associated with the given DM object.
- *
- * @param mldObj   MLD DM object instance.
- * @return Pointer to the MLD structure, or NULL if validation fails.
- */
-wld_mld_t* wld_apMld_getMldfromObj(amxd_object_t* mldObj) {
-    ASSERTS_EQUALS(amxd_object_get_type(mldObj), amxd_object_instance, NULL, ME, "Not instance");
-    amxd_object_t* parentObj = amxd_object_get_parent(mldObj);
-    ASSERT_EQUALS(get_wld_object(), amxd_object_get_parent(parentObj), NULL, ME, "wrong location");
-    const char* parentName = amxd_object_get_name(parentObj, AMXD_OBJECT_NAMED);
-    ASSERT_TRUE(swl_str_matches(parentName, "APMLD"), NULL, ME, "invalid parent obj(%s)", parentName);
-    wld_mld_t* pMld = (wld_mld_t*) mldObj->priv;
-    ASSERTS_TRUE(pMld, NULL, ME, "NULL");
-    return pMld;
+static amxd_object_t* s_linkIdExists(amxd_object_t* affiliatedAPTemp, int16_t linkId) {
+    amxd_object_for_each(instance, it, affiliatedAPTemp) {
+        amxd_object_t* object = amxc_llist_it_get_data(it, amxd_object_t, it);
+        int8_t tmpMldId = amxd_object_get_int8_t(object, "LinkID", NULL);
+        if(tmpMldId == linkId) {
+            return object;
+        }
+    }
+    return NULL;
 }
 
-/**
- * @brief Update runtime fields in an AffiliatedAP DM instance.
- *
- * Updates the "BSSID" and "LinkID" fields in the AffiliatedAP object
- * associated with the given MLD link. Typically used when link runtime
- * information (MAC address or link ID) changes.
- *
- * Actions performed:
- * - Retrieves AffiliatedAP DM object from the given link.
- * - Updates BSSID and LinkID fields via a local DM transaction.
- * - Logs the performed operations.
- *
- * @param pLink Pointer to the internal MLD link whose AffiliatedAP DM fields need to be updated.
- *
- * @return amxd_status_ok on success, amxd_status_object_not_found if the link or object is NULL.
- */
-amxd_status_t wld_apMld_updateAffAP(wld_mldLink_t* pLink) {
-    ASSERT_NOT_NULL(pLink, amxd_status_object_not_found, ME, "AffiliatedAP object not found!");
-    amxd_object_t* affObj = pLink->AffObj;
-    if(affObj != NULL) {
-        const char* bssidStr = swl_typeMacBin_toBuf32Ref((swl_macBin_t*) pLink->pSSID->MACAddress).buf;
-        amxd_trans_t trans;
-        ASSERT_TRANSACTION_INIT(affObj, &trans, , ME, "Failed to init transaction for AffiliatedAP fields update");
-
-        amxd_trans_set_cstring_t(&trans, "BSSID", bssidStr);
-        amxd_trans_set_int8_t(&trans, "LinkID", pLink->linkId);
-
-        ASSERT_TRANSACTION_LOCAL_DM_END(&trans, , ME, "Failed to apply transaction for AffiliatedAP fields update %s and %d", bssidStr, pLink->linkId);
-
-        SAH_TRACEZ_INFO(ME, "Updated AffiliatedAP fields: BSSID=%s, LinkID=%d", bssidStr, pLink->linkId);
-    } else {
-        SAH_TRACEZ_ERROR(ME, "AffiliatedAP object is NULL; cannot update fields");
-        return amxd_status_object_not_found;
+static bool s_isSSIDMLD(wld_mld_t* pMld, T_SSID* pSSID) {
+    ASSERT_NOT_NULL(pMld, false, ME, "pMld NULL");
+    ASSERT_NOT_NULL(pSSID, false, ME, "pSSID NULL");
+    amxc_llist_for_each(it, &pMld->links) {
+        wld_mldLink_t* pLink = amxc_container_of(it, wld_mldLink_t, it);
+        T_SSID* pLinkSSID = wld_mld_getLinkSsid(pLink);
+        if((pLinkSSID == pSSID) && wld_ssid_hasValidMLDLinkID(pLinkSSID)) {
+            return true;
+        }
     }
-    return amxd_status_ok;
+    return false;
 }
 
-/**
- * @brief Updates the Multi-Link Device (MLD) information for the specified SSID.
- *
- * This function refreshes the MLD context of the given SSID by retrieving and
- * updating the latest MLD link information. It ensures that the SSID reflects
- * the current MLD configuration and link associations maintained by the system.
- *
- * @param pSSID Pointer to the SSID structure for which the MLD data is to be updated.
- *
- * @return swl_rc_ne
- *         - SWL_RC_OK on successful update.
- *         - SWL_RC_INVALID_PARAM if input parameters are invalid.
- *         - SWL_RC_ERROR for any transaction or update failures.
- */
-swl_rc_ne wld_apMld_updateDM(T_SSID* pSSID) {
-    if((pSSID == NULL) || (pSSID->pMldLink == NULL) || (pSSID->pMldLink->pMld == NULL)) {
-        SAH_TRACEZ_WARNING(ME, "Cannot update MLDMACAddress: no MLD info for SSID %s", pSSID ? pSSID->Name : "NULL");
-        return SWL_RC_INVALID_PARAM;
+void s_flushMldParams(wld_mld_t* pMld) {
+    ASSERT_NOT_NULL(pMld, , ME, "pMld NULL");
+    ASSERT_NOT_NULL(pMld->object, , ME, "No MLD instance %d", pMld->unit);
+
+    amxd_trans_t trans;
+    ASSERT_TRANSACTION_INIT(pMld->object, &trans, , ME, "trans init failure");
+    amxd_trans_set_value(cstring_t, &trans, "MLDMACAddress", "");
+    ASSERT_TRANSACTION_LOCAL_DM_END(&trans, , ME, "Failed to update params");
+
+    amxd_object_t* affiliatedAPTemp = amxd_object_get(pMld->object, "AffiliatedAP");
+    ASSERTS_NOT_NULL(affiliatedAPTemp, , ME, "No AffiliatedAP template");
+    amxd_object_for_each(instance, it, affiliatedAPTemp) {
+        amxd_object_t* object = amxc_llist_it_get_data(it, amxd_object_t, it);
+        swl_object_delInstWithTransOnLocalDm(object);
+    }
+}
+
+static void s_clearDmParams(wld_mld_t* pMld) {
+    ASSERT_NOT_NULL(pMld, , ME, "pMld NULL");
+    ASSERT_NOT_NULL(pMld->object, , ME, "No MLD instance %d", pMld->unit);
+
+    s_flushMldParams(pMld);
+
+    pMld->object->priv = NULL;
+    pMld->object = NULL;
+}
+
+static swl_rc_ne s_updateDmParams(wld_mld_t* pMld) {
+    ASSERT_NOT_NULL(pMld, SWL_RC_INVALID_PARAM, ME, "pMld NULL");
+    ASSERT_NOT_NULL(pMld->object, SWL_RC_ERROR, ME, "No MLD instance %d", pMld->unit);
+
+    swl_macChar_t mldMacAddress;
+    memset(&mldMacAddress, 0, sizeof(mldMacAddress));
+
+    if(pMld->pPrimLink != NULL) {
+        T_SSID* pPrimSSID = wld_mld_getLinkSsid(pMld->pPrimLink);
+        if((pPrimSSID != NULL) && !swl_mac_binIsNull((swl_macBin_t*) pPrimSSID->MACAddress) && wld_ssid_hasValidMLDLinkID(pPrimSSID)) {
+            SWL_MAC_BIN_TO_CHAR(&mldMacAddress, (swl_macBin_t*) pPrimSSID->MACAddress);
+        }
     }
 
-    wld_mld_t* pMld = pSSID->pMldLink->pMld;
-    wld_mldLink_t* pLink = pSSID->pMldLink;
-    amxd_object_t* obj = pMld->object;
-    amxd_object_t* affObj = pSSID->pMldLink->AffObj;
-    T_AccessPoint* pAP = pSSID->AP_HOOK;
-
-    if(obj == NULL) {
-        SAH_TRACEZ_WARNING(ME, "No DM object associated with MLD unit %u", pMld->unit);
-        return SWL_RC_ERROR;
-    }
-
-    if(affObj == NULL) {
-        SAH_TRACEZ_WARNING(ME, "No AFF object is associated with MLD unit %u", pMld->unit);
-        return SWL_RC_ERROR;
-    }
-
-    wld_nl80211_ifaceInfo_t mldIfaceInfo;
-    int32_t linkId = -1;
-    memset(&mldIfaceInfo, 0, sizeof(mldIfaceInfo));
-    const char* mldMacStr = g_swl_macChar_null.cMac;
-
-    swl_rc_ne rc = wld_ssid_nl80211_getMldIfaceInfo(pSSID, &mldIfaceInfo, &linkId);
-    if((rc == SWL_RC_OK) && (mldIfaceInfo.nMloLinks > 0)) {
-        swl_macBin_t* pMldMac = &mldIfaceInfo.mloLinks[0].link.mldMac;
-
-        mldMacStr = swl_typeMacBin_toBuf32Ref(pMldMac).buf;
-
-        SAH_TRACEZ_INFO(ME, "Fetched MLDMACAddress=%s for APMLD unit %u", mldMacStr, pMld->unit);
-    } else {
-        SAH_TRACEZ_WARNING(ME, "Failed to get MLD iface info or no MLO links for SSID %s", pSSID->Name);
+    if(swl_str_isEmpty(mldMacAddress.cMac)) {
+        s_flushMldParams(pMld);
+        return SWL_RC_OK;
     }
 
     amxd_trans_t trans;
-    ASSERT_TRANSACTION_INIT(obj, &trans, SWL_RC_ERROR, ME, "Failed to init transaction for APMLD fields update");
-    uint32_t numLinks = amxc_llist_size(&pMld->links);
-    amxd_trans_set_cstring_t(&trans, "MLDMACAddress", mldMacStr);
-    amxd_trans_set_uint32_t(&trans, "MLDID", pMld->unit);
+    ASSERT_TRANSACTION_INIT(pMld->object, &trans, , ME, "trans init failure");
+    amxd_trans_set_value(cstring_t, &trans, "MLDMACAddress", mldMacAddress.cMac);
+    ASSERT_TRANSACTION_LOCAL_DM_END(&trans, , ME, "Failed to update params");
 
-    ASSERT_TRANSACTION_LOCAL_DM_END(&trans, SWL_RC_ERROR, ME, "Failed to apply transaction for APMLD fields : MLDMACAddress %s and MLDID %d", mldMacStr, pMld->unit);
+    amxd_object_t* affiliatedAPTemp = amxd_object_get(pMld->object, "AffiliatedAP");
+    ASSERT_NOT_NULL(affiliatedAPTemp, , ME, "No AffiliatedAP template");
 
-    SAH_TRACEZ_INFO(ME, "Updated APMLD fields: MLDMACAddress=%s, AffiliatedAPNumberOfEntries=%d and MLDID=%d", mldMacStr, numLinks, pMld->unit);
-    //------APMLD Config-----------
-    bool cfg_changed = false;
-    if(pMld->Cfg.emlmrEnable != pAP->mldCfg.emlmrEnable) {
-        pAP->mldCfg.emlmrEnable = pMld->Cfg.emlmrEnable;
-        cfg_changed = true;
-        SAH_TRACEZ_INFO(ME, "Updated : %s emlmr_enable: new value %d", pSSID->Name, pAP->mldCfg.emlmrEnable);
-    } else {
-        SAH_TRACEZ_INFO(ME, "%s emlmr_enable value : %d same as parent mld", pSSID->Name, pAP->mldCfg.emlmrEnable);
-    }
-    if(pMld->Cfg.emlsrEnable != pAP->mldCfg.emlsrEnable) {
-        pAP->mldCfg.emlsrEnable = pMld->Cfg.emlsrEnable;
-        cfg_changed = true;
-        SAH_TRACEZ_INFO(ME, "Updated : %s emlsr_enable: new value %d", pSSID->Name, pAP->mldCfg.emlsrEnable);
-    } else {
-        SAH_TRACEZ_INFO(ME, "%s emlsr_enable value : %d same as parent mld", pSSID->Name, pAP->mldCfg.emlsrEnable);
-    }
-    if(pMld->Cfg.strEnable != pAP->mldCfg.strEnable) {
-        pAP->mldCfg.strEnable = pMld->Cfg.strEnable;
-        cfg_changed = true;
-        SAH_TRACEZ_INFO(ME, "Updated : %s str_enable: new value %d", pSSID->Name, pAP->mldCfg.strEnable);
-    } else {
-        SAH_TRACEZ_INFO(ME, "%s str_enable value : %d same as parent mld", pSSID->Name, pAP->mldCfg.strEnable);
-    }
-    if(pMld->Cfg.nstrEnable != pAP->mldCfg.nstrEnable) {
-        pAP->mldCfg.nstrEnable = pMld->Cfg.nstrEnable;
-        cfg_changed = true;
-        SAH_TRACEZ_INFO(ME, "Updated : %s nstr_enable: new value %d", pSSID->Name, pAP->mldCfg.nstrEnable);
-    } else {
-        SAH_TRACEZ_INFO(ME, "%s nstr_enable value : %d same as parent mld", pSSID->Name, pAP->mldCfg.nstrEnable);
+    /* Flush AffiliatedAPs that are no longer part of the MLD */
+    amxd_object_for_each(instance, it, affiliatedAPTemp) {
+        amxd_object_t* object = amxc_llist_it_get_data(it, amxd_object_t, it);
+        T_SSID* pSSID = object->priv;
+        if((pSSID == NULL) || !s_isSSIDMLD(pMld, pSSID)) {
+            swl_object_delInstWithTransOnLocalDm(object);
+        }
     }
 
-    if(cfg_changed) {
-        pAP->pFA->mfn_wvap_setMldCfg(pAP);
-        SAH_TRACEZ_INFO(ME, "LinkID: %d, SSID Name: %s Updated Config", pLink->linkId, pSSID->Name);
+    /* Update all AffiliatedAPs */
+    wld_mldLink_t* pLink = NULL;
+    amxc_llist_for_each(it, &pMld->links) {
+        pLink = amxc_container_of(it, wld_mldLink_t, it);
+        T_SSID* pLinkSSID = wld_mld_getLinkSsid(pLink);
+        if((pLinkSSID == NULL)
+           || !wld_ssid_hasValidMLDLinkID(pLinkSSID)
+           || swl_mac_binIsNull((swl_macBin_t*) pLinkSSID->BSSID)) {
+            continue;
+        }
+
+        swl_macChar_t bssid;
+        memset(&bssid, 0, sizeof(swl_macChar_t));
+        SWL_MAC_BIN_TO_CHAR(&bssid, (swl_macBin_t*) pLinkSSID->BSSID);
+
+        uint32_t newIndex = swla_object_getFirstAvailableIndex(affiliatedAPTemp);
+
+        amxd_object_t* affiliatedApObj = s_linkIdExists(affiliatedAPTemp, pLinkSSID->mldLinkId);
+        amxd_trans_t trans;
+        if(affiliatedApObj == NULL) {
+            ASSERT_TRANSACTION_INIT(affiliatedAPTemp, &trans, , ME, "trans init failure");
+            amxd_trans_add_inst(&trans, newIndex, NULL);
+        } else {
+            ASSERT_TRANSACTION_INIT(affiliatedApObj, &trans, , ME, "trans init failure");
+        }
+        amxd_trans_set_value(int8_t, &trans, "LinkID", pLinkSSID->mldLinkId);
+        amxd_trans_set_value(cstring_t, &trans, "BSSID", bssid.cMac);
+        ASSERT_TRANSACTION_LOCAL_DM_END(&trans, , ME, "Failed to update params");
+
+        if(affiliatedApObj == NULL) {
+            affiliatedApObj = amxd_object_get_instance(affiliatedAPTemp, NULL, newIndex);
+            ASSERT_NOT_NULL(affiliatedApObj, , ME, "NULL instance");
+            affiliatedApObj->priv = pLinkSSID;
+        }
     }
 
-    if(numLinks > 0) {
-        wld_apMld_updateAffAP(pLink);
-    }
     return SWL_RC_OK;
+}
+
+static swl_rc_ne s_createDmInstance(wld_mld_t* pMld) {
+    ASSERT_NOT_NULL(pMld, SWL_RC_INVALID_PARAM, ME, "pMld NULL");
+    amxd_object_t* apMldTemplate = amxd_object_get(get_wld_object(), "APMLD");
+    ASSERT_NOT_NULL(apMldTemplate, SWL_RC_ERROR, ME, "No APMLD template");
+    amxd_object_t* mldObject = wld_mld_mldIdObjectExists(apMldTemplate, pMld->unit);
+
+    //Reuse old instance
+    if(mldObject != NULL) {
+        pMld->object = mldObject;
+        pMld->object->priv = pMld;
+        wld_mld_getConfigFromObject(amxd_object_findf(mldObject, "APMLDConfig"), &pMld->Cfg);
+        return SWL_RC_OK;
+    }
+
+    uint32_t newIndex = swla_object_getFirstAvailableIndex(apMldTemplate);
+
+    amxd_trans_t trans;
+    ASSERT_TRANSACTION_INIT(apMldTemplate, &trans, SWL_RC_ERROR, ME, "trans init failure");
+    amxd_trans_add_inst(&trans, 0, NULL);
+    amxd_trans_set_value(int32_t, &trans, "MLDID", pMld->unit);
+    ASSERT_TRANSACTION_LOCAL_DM_END(&trans, SWL_RC_ERROR, ME, "Failed to create instance");
+
+    pMld->object = amxd_object_get_instance(apMldTemplate, NULL, newIndex);
+    ASSERT_NOT_NULL(pMld->object, SWL_RC_ERROR, ME, "Failed to get instance");
+    pMld->object->priv = pMld;
+
+    SAH_TRACEZ_INFO(ME, "Created APMLD for mldUnit %d", pMld->unit);
+
+    return SWL_RC_OK;
+}
+
+static void s_mldChange(wld_mldChange_t* event) {
+    ASSERT_NOT_NULL(event, , ME, "NULL event");
+    SAH_TRACEZ_INFO(ME, "detect mld event %d mldtype %d unit %d", event->event, event->mldType, event->mldUnit);
+    ASSERTI_EQUALS(event->mldType, WLD_SSID_TYPE_AP, , ME, "wrong mld type");
+    T_SSID* pSSID = event->pEvtLinkSsid;
+    ASSERT_NOT_NULL(pSSID, , ME, "No link ssid");
+    T_Radio* pRad = pSSID->RADIO_PARENT;
+    ASSERT_NOT_NULL(pRad, , ME, "No link radio");
+    wld_mld_t* pMld = wld_mld_getMldByUnit(WLD_SSID_TYPE_AP, event->mldUnit);
+
+    if(event->event == WLD_MLD_EVT_ADD) {
+        s_createDmInstance(pMld);
+        s_updateDmParams(pMld);
+    } else if(event->event == WLD_MLD_EVT_UPDATE) {
+        s_updateDmParams(pMld);
+    } else if(event->event == WLD_MLD_EVT_DEL) {
+        s_clearDmParams(pMld);
+    }
+}
+
+/**
+ * Update APMLD object
+ */
+void wld_apMld_update() {
+    amxd_object_t* apMldObject = amxd_object_get(get_wld_object(), "APMLD");
+    ASSERTS_NOT_NULL(apMldObject, , ME, "No APMLD template");
+    amxd_object_for_each(instance, it, apMldObject) {
+        amxd_object_t* object = amxc_llist_it_get_data(it, amxd_object_t, it);
+        wld_mld_t* pMld = (wld_mld_t*) object->priv;
+        s_updateDmParams(pMld);
+    }
+}
+
+static wld_event_callback_t s_onMldChange = {
+    .callback = (wld_event_callback_fun) s_mldChange,
+};
+
+void wld_apMld_init() {
+    wld_event_add_callback(gWld_queue_mld_onChangeEvent, &s_onMldChange);
 }

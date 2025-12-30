@@ -110,33 +110,40 @@ void set_ap_mldConfig(wld_mld_t* pMld) {
 
         T_SSID* pSSID = pLink->pSSID;
         T_AccessPoint* pAP = pSSID->AP_HOOK;
+        bool changed = false;
 
         if(pMld->Cfg.emlmrEnable != pAP->mldCfg.emlmrEnable) {
             pAP->mldCfg.emlmrEnable = pMld->Cfg.emlmrEnable;
             SAH_TRACEZ_INFO(ME, "Updated : %s emlmr_enable: new value %d", pSSID->Name, pAP->mldCfg.emlmrEnable);
+            changed = true;
         } else {
             SAH_TRACEZ_INFO(ME, "%s emlmr_enable value : %d same as parent mld", pSSID->Name, pAP->mldCfg.emlmrEnable);
         }
         if(pMld->Cfg.emlsrEnable != pAP->mldCfg.emlsrEnable) {
             pAP->mldCfg.emlsrEnable = pMld->Cfg.emlsrEnable;
             SAH_TRACEZ_INFO(ME, "Updated : %s emlsr_enable: new value %d", pSSID->Name, pAP->mldCfg.emlsrEnable);
+            changed = true;
         } else {
             SAH_TRACEZ_INFO(ME, "%s emlsr_enable value : %d same as parent mld", pSSID->Name, pAP->mldCfg.emlsrEnable);
         }
         if(pMld->Cfg.strEnable != pAP->mldCfg.strEnable) {
             pAP->mldCfg.strEnable = pMld->Cfg.strEnable;
             SAH_TRACEZ_INFO(ME, "Updated : %s str_enable: new value %d", pSSID->Name, pAP->mldCfg.strEnable);
+            changed = true;
         } else {
             SAH_TRACEZ_INFO(ME, "%s str_enable value : %d same as parent mld", pSSID->Name, pAP->mldCfg.strEnable);
         }
         if(pMld->Cfg.nstrEnable != pAP->mldCfg.nstrEnable) {
             pAP->mldCfg.nstrEnable = pMld->Cfg.nstrEnable;
             SAH_TRACEZ_INFO(ME, "Updated : %s nstr_enable: new value %d", pSSID->Name, pAP->mldCfg.nstrEnable);
+            changed = true;
         } else {
             SAH_TRACEZ_INFO(ME, "%s nstr_enable value : %d same as parent mld", pSSID->Name, pAP->mldCfg.nstrEnable);
         }
 
-        pAP->pFA->mfn_wvap_setMldCfg(pAP);
+        if(changed) {
+            pAP->pFA->mfn_wvap_setMldCfg(pAP);
+        }
 
         SAH_TRACEZ_INFO(ME, "LinkID: %d, SSID Name: %s Updated Config", pLink->linkId, pSSID->Name);
     }
@@ -156,7 +163,9 @@ void set_ap_mldConfig(wld_mld_t* pMld) {
  * @param newParamValues   Updated parameter values.
  */
 static void s_setApMldConfig_ocf(void* priv _UNUSED, amxd_object_t* object, const amxc_var_t* const newParamValues _UNUSED) {
-    wld_mld_t* pMld = wld_apMld_getMldfromObj(amxd_object_get_parent(object));
+    amxd_object_t* parent = amxd_object_get_parent(object);
+    ASSERT_NOT_NULL(parent, , ME, "Parent object is NULL");
+    wld_mld_t* pMld = parent->priv;
     ASSERT_NOT_NULL(pMld, , ME, "NULL");
     SAH_TRACEZ_IN(ME);
     amxc_var_for_each(newValue, newParamValues) {
