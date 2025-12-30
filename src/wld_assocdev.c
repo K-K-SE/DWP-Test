@@ -1980,7 +1980,7 @@ swl_rc_ne wld_ad_syncInfo(T_AssociatedDevice* pAD) {
         amxd_trans_set_value(uint32_t, &trans, "ActiveNumberOfAffiliatedSta", wld_ad_getNrActiveAffiliatedSta(pAD));
         swl_type_toTransParamString((swl_type_t*) &gtSwl_type_mlo_mode, &trans, "MLOMode", &pAD->mloMode);
 
-
+        swl_macBin_t apMldMac = SWL_MAC_BIN_NEW();
         amxc_llist_for_each(it, &pAD->affiliatedStaList) {
             wld_affiliatedSta_t* affiliatedSta = amxc_llist_it_get_data(it, wld_affiliatedSta_t, it);
 
@@ -2008,7 +2008,17 @@ swl_rc_ne wld_ad_syncInfo(T_AssociatedDevice* pAD) {
                 if(pRad != NULL) {
                     amxd_trans_set_cstring_t(&trans, "FrequencyBand", swl_freqBandExt_str[pRad->operatingFrequencyBand]);
                 }
-
+                /**
+                 * BSSID of the primary link of APMLD to which the mlo station is connected represents the APMLDMacAddress
+                 * Find active affiliated station to get the primary link SSID & its BSSID
+                 * Any active affiliated station can be used to get the primary link SSID & its BSSID
+                 */
+                if(affiliatedSta->active && swl_mac_binIsNull(&apMldMac)) {
+                    T_SSID* pStaPrimMldSsid = wld_mld_getPrimaryLinkSsid(affiliatedSta->pAP->pSSID->pMldLink);
+                    if(pStaPrimMldSsid) {
+                        memcpy(&apMldMac, pStaPrimMldSsid->MACAddress, ETHER_ADDR_LEN);
+                    }
+                }
             }
             swl_typeMacBin_toTransParamRef(&trans, "MACAddress", &affiliatedSta->mac);
             amxd_trans_set_bool(&trans, "Active", affiliatedSta->active);
@@ -2023,7 +2033,7 @@ swl_rc_ne wld_ad_syncInfo(T_AssociatedDevice* pAD) {
 
             amxd_trans_select_object(&trans, object);
         }
-
+        amxd_trans_set_cstring_t(&trans, "APMLDMacAddress", swl_typeMacBin_toBuf32Ref(&apMldMac).buf);
     }
 
     if(pAD->probeReqCaps.updateTime != pAD->lastProbeCapUpdateTime) {

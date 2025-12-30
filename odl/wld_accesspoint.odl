@@ -1952,6 +1952,9 @@ define rrm_t{
 			 */
 			htable getLastAssocReq();
 
+			/** The APMLD MAC-address to which the MLO Station is connected */
+			%read-only string APMLDMacAddress;
+
 			/**
 			 * An affiliated station represents a single physical link between a station interface and an accesspoint interface.
 			 */
