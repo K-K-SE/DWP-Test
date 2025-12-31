@@ -474,8 +474,12 @@ define probelist_t{
 		 *  Alias provides a mechanism for an ACS to label this
 		 *  instance for future reference. An initial unique value
 		 *  MUST be assigned when the CPE creates an instance of this
-		 *  object.</p> */
-		%persistent %unique %key string Alias;
+		 *  object.</p>
+		 * @version 2.19.1
+		 */
+		%persistent %unique %key string Alias {
+			on action validate call check_maximum_length 64;
+		}
 
 		/**
 		 * Configurable instance alias to be used for higher layers.
@@ -811,8 +815,9 @@ define probelist_t{
 		 * <li>320MHz-1</li>
 		 * <li>320MHz-2</li>
 		 * </ul>
+		 * @version 2.19.1
 		 */
-		%read-only string SupportedOperatingChannelBandwidth{
+		%read-only string SupportedOperatingChannelBandwidths{
 			default "";
 		}
 
