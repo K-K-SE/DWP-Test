@@ -129,6 +129,7 @@
                 parameter RetryLimit = 7;
                 parameter TargetWakeTimeEnable = 1;
                 parameter MaxAssociatedDevices = 32;
+                parameter PowerType = "indoor";
                 object RadCaps {
                     parameter Enabled = "DFS_AHEAD DELAY_COMMIT";
                 }

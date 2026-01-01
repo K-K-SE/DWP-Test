@@ -606,6 +606,50 @@ static void s_setAutoChannelEnable_pwf(void* priv _UNUSED, amxd_object_t* object
     SAH_TRACEZ_OUT(ME);
 }
 
+amxd_status_t _wld_rad_validatePowerType_pvf(amxd_object_t* object,
+                                             amxd_param_t* param,
+                                             amxd_action_t reason _UNUSED,
+                                             const amxc_var_t* const args,
+                                             amxc_var_t* const retval _UNUSED,
+                                             void* priv _UNUSED) {
+    ASSERTS_FALSE(amxc_var_is_null(args), amxd_status_invalid_value, ME, "invalid");
+    ASSERTS_EQUALS(amxd_object_get_type(object), amxd_object_instance, amxd_status_ok, ME, "obj is not instance");
+    amxd_status_t status = amxd_status_invalid_value;
+    T_Radio* pRad = (T_Radio*) object->priv;
+    ASSERTI_NOT_NULL(pRad, amxd_status_ok, ME, "No radio mapped");
+    const char* currentValue = amxc_var_constcast(cstring_t, &param->value);
+    ASSERT_NOT_NULL(currentValue, status, ME, "NULL");
+    char* newValue = amxc_var_dyncast(cstring_t, args);
+    ASSERT_NOT_NULL(newValue, status, ME, "NULL");
+
+    swl_radpwr_e radPWR = swl_conv_charToEnum(newValue, swl_radpwr_str, SWL_RAD_PWR_MAX, SWL_RAD_PWR_MAX);
+    SAH_TRACEZ_ERROR(ME, " %s : currentValue : %s newvalue : %s", pRad->Name, currentValue, newValue);
+    if((pRad->operatingFrequencyBand == SWL_FREQ_BAND_EXT_6GHZ) &&
+       ((swl_str_matches(currentValue, newValue)) ||
+        (radPWR < SWL_RAD_PWR_MAX))) {
+        status = amxd_status_ok;
+    } else {
+        SAH_TRACEZ_ERROR(ME, "%s: unsupported POWER TYPE (%s / %u /)", pRad->Name, newValue, radPWR);
+    }
+
+    free(newValue);
+    return status;
+}
+
+static void s_setPowerType_pwf(void* priv _UNUSED, amxd_object_t* object, amxd_param_t* param _UNUSED, const amxc_var_t* const newValue) {
+    SAH_TRACEZ_IN(ME);
+
+    T_Radio* pRad = wld_rad_fromObj(object);
+    ASSERTI_NOT_NULL(pRad, , ME, "NULL");
+    const char* OCPWR = amxc_var_constcast(cstring_t, newValue);
+
+    swl_radpwr_e radPWR = swl_conv_charToEnum(OCPWR, swl_radpwr_str, SWL_RAD_PWR_MAX, SWL_RAD_PWR_MAX);
+    pRad->PowerType = radPWR;
+    wld_rad_doSync(pRad);
+    SAH_TRACEZ_OUT(ME);
+
+}
+
 amxd_status_t _wld_rad_validateOperatingChannelBandwidth_pvf(amxd_object_t* object,
                                                              amxd_param_t* param,
                                                              amxd_action_t reason _UNUSED,
@@ -4882,6 +4926,7 @@ SWLA_DM_HDLRS(sRadioDmHdlrs,
                   SWLA_DM_PARAM_HDLR("Enable", s_setEnable_pwf),
                   SWLA_DM_PARAM_HDLR("OperationalDataTransmitRates", s_setOperationalDataTransmitRates_pwf),
                   SWLA_DM_PARAM_HDLR("BasicDataTransmitRates", s_setBasicDataTransmitRates_pwf),
+                  SWLA_DM_PARAM_HDLR("PowerType", s_setPowerType_pwf),
                   ),
               .instAddedCb = s_addInstance_oaf);
 
